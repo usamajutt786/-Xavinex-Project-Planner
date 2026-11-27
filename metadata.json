@@ -1,0 +1,6 @@
+{
+  "name": "Xavinex Operations Control Center",
+  "description": "Visual project planning, resource allocation, capacity forecasting, and operational command center for software development leadership.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

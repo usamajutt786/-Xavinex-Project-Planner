@@ -1,0 +1,1201 @@
+# Build Xavinex Operations Control Center — Visual Project Planning & Resource Allocation Platform
+
+## 1. Product Objective
+
+Build a complete, modern, interactive web-based application called **Xavinex Operations Control Center**.
+
+This application is specifically designed for the founders, owners, and senior management of a software development company to visualize, plan, allocate, and monitor projects and human resources across the entire organization.
+
+This is NOT a traditional project management application like Jira, ClickUp, or Trello. Project managers already use separate tools for task management, sprint planning, and detailed execution.
+
+This platform must focus exclusively on high-level operational visibility, project lifecycle tracking, resource allocation, capacity planning, project queues, priorities, expected delivery dates, and future resource availability.
+
+The owners should be able to open the dashboard and immediately understand:
+
+- Which projects are currently active?
+- Which stage is each project in?
+- Who is working on each project?
+- Which employees are currently occupied?
+- When will each employee become available?
+- How many projects are waiting in each department's queue?
+- Which project will be completed next?
+- Which project will take the longest to complete?
+- Which employee should receive the next project?
+- Are any projects expected to miss their deadlines?
+- Where are the operational bottlenecks?
+- How will assigning a new project affect existing schedules?
+
+The application must be highly visual, interactive, drag-and-drop driven, and extremely easy to operate.
+
+Do not build a static dashboard. Build a fully functional application with working interactions, scheduling calculations, project assignments, editable queues, filters, and persistent data.
+
+## 2. Application Navigation
+
+Create a clean, collapsible left sidebar containing:
+
+- Executive Overview
+- Project Pipeline
+- Resource Planner
+- Timeline Calendar
+- Department Queues
+- All Projects
+- Maintenance Center
+- Capacity & Forecasting
+- Team & Resources
+- Activity History
+- Settings
+
+Include the Xavinex logo and application branding at the top.
+
+Add a global search bar that allows users to search for projects, resources, clients, and departments.
+
+## 3. Executive Overview Dashboard
+
+Create an executive-level dashboard providing a complete snapshot of company operations.
+
+### KPI Cards
+
+Display dynamically calculated metrics:
+
+- Total active projects
+- Newly locked projects
+- Projects in designing
+- Projects in development
+- Projects in testing and QA
+- Projects in maintenance
+- Total queued projects
+- Total resources
+- Currently occupied resources
+- Currently available resources
+- Resources becoming available this week
+- Projects completing this week
+- Projects completing this month
+- Projects at risk of delay
+- Overall resource utilization percentage
+- Total remaining workload hours
+
+Each KPI card should be clickable and open the corresponding filtered view.
+
+### Project Pipeline Summary
+
+Display a horizontal visual pipeline showing the number of projects at each lifecycle stage.
+
+Stages must include:
+
+Project Locked → Design → Development → Testing & QA → Deployment → Maintenance → Completed
+
+Show active projects, queued projects, and available resources within each stage.
+
+### Upcoming Project Completions
+
+Display the next five to ten expected project or stage completions, sorted chronologically.
+
+Include:
+
+- Project name
+- Current stage
+- Assigned resource
+- Expected completion date
+- Remaining hours
+- Next stage
+- Risk indicator
+
+### Upcoming Resource Availability
+
+Display resources who will become available soon.
+
+Include:
+
+- Employee name
+- Role
+- Current project
+- Current project completion date
+- Next assigned project
+- Total queued projects
+- Final availability date after completing all assigned work
+
+Clearly distinguish between availability after the current project and availability after the entire queue.
+
+### Operational Alerts
+
+Display important warnings:
+
+- Overloaded employees
+- Upcoming deadline conflicts
+- Unassigned projects
+- Projects waiting too long in queues
+- Departments with insufficient capacity
+- Projects without estimated hours
+- Projects with scheduling conflicts
+- Maintenance workload affecting development commitments
+
+## 4. Project Lifecycle and Pipeline Management
+
+Create an interactive Kanban-style project pipeline.
+
+Default lifecycle stages:
+
+1. Project Locked
+2. Designing
+3. Development
+4. Testing & QA
+5. Deployment
+6. Maintenance
+7. Completed
+
+Allow owners to create, rename, reorder, and archive custom stages.
+
+Every stage must support:
+
+- Its own project queue
+- Its own assigned resources
+- Its own workload estimation
+- Its own priority ordering
+- Its own timeline
+- Its own capacity indicators
+- Its own expected completion dates
+
+Every stage should visually separate:
+
+- Unassigned projects
+- Queued projects
+- In-progress projects
+- Blocked or paused projects
+- Projects ready for the next stage
+
+Display project cards containing:
+
+- Project name
+- Client name
+- Project ID
+- Priority
+- Assigned resources
+- Current status
+- Estimated hours
+- Remaining hours
+- Scheduled start date
+- Expected completion date
+- Project deadline
+- Progress percentage
+- Risk indicator
+
+### Drag-and-Drop Stage Movement
+
+Allow project cards to be dragged between stages.
+
+For example, when a design is completed, an owner should be able to drag that project from Designing into Development.
+
+When a project is dropped into a new stage, display an assignment panel containing:
+
+- Available resources within the destination department
+- Occupied resources within that department
+- Current project of each resource
+- Current project completion date
+- Existing queued projects
+- Total remaining workload
+- Next available date
+- Expected completion date if the new project is assigned
+
+Allow the owner to:
+
+- Assign the project immediately
+- Add the project to a selected resource's queue
+- Add the project to the department's unassigned queue
+- Assign multiple resources where required
+- Set estimated hours
+- Set priority
+- Set a preferred start date
+- Set a target deadline
+- Add a buffer
+
+Completed stage records must remain available in the project's history.
+
+Do not remove historical assignments when a project moves to another stage.
+
+Allow stages to be skipped when a project does not require them.
+
+## 5. Resource Planner — Core Module
+
+This is the most important module of the application.
+
+Build a visual, interactive resource allocation planner.
+
+Resources should be grouped by department:
+
+- UI/UX Designers
+- Frontend Developers
+- Backend Developers
+- Full-Stack Developers
+- Mobile App Developers
+- AI Engineers
+- QA Engineers
+- DevOps Engineers
+- Maintenance Engineers
+
+Allow owners to create additional departments and roles.
+
+### Resource Cards
+
+Every employee card must display:
+
+- Name and profile avatar
+- Department
+- Designation
+- Skill tags
+- Employment status
+- Working hours per day
+- Weekly working capacity
+- Current project
+- Current project remaining hours
+- Current project completion date
+- Number of queued projects
+- Total queued workload hours
+- Next immediate availability
+- Final availability date
+- Utilization percentage
+
+Use clear visual statuses:
+
+- Green: Available
+- Blue: Currently occupied
+- Amber: Approaching capacity
+- Red: Overloaded or scheduling conflict
+- Gray: On leave or unavailable
+
+### Employee-Specific Project Queue
+
+Every employee must have an independent project queue.
+
+Example:
+
+Developer 01:
+
+- Current Project: Ranked Arena — 32 remaining hours
+- Priority 1: AI Invoice Platform — 24 hours
+- Priority 2: ReviewDock — 40 hours
+- Priority 3: CRM Dashboard — 16 hours
+
+The system must calculate the employee's expected availability after completing all these projects, based on their actual working capacity.
+
+The resource queue must support:
+
+- Drag-and-drop priority reordering
+- Adding new projects
+- Removing assignments
+- Reassigning work to another employee
+- Editing estimated and remaining hours
+- Pausing projects
+- Resuming projects
+- Setting fixed start dates
+- Locking important assignments
+- Moving projects back to department queues
+
+When a queue is reordered, automatically recalculate the start and completion dates of affected assignments.
+
+Show a preview of scheduling changes before confirming changes that affect other project deadlines.
+
+### Multiple Resource Assignments
+
+Support assigning one project stage to multiple employees.
+
+For example, a development stage may require:
+
+- Frontend Developer: 60 hours
+- Backend Developer: 80 hours
+- AI Engineer: 24 hours
+
+Every employee's allocation must have its own estimated hours, queue position, scheduled start date, and completion date.
+
+The overall stage completion date must depend on the completion of all required assignments and their dependencies.
+
+## 6. Intelligent Scheduling Engine
+
+Implement a deterministic scheduling engine that automatically calculates employee availability and project timelines.
+
+Do not use AI-generated guesses for date calculations.
+
+The scheduling engine must consider:
+
+- Estimated hours
+- Remaining hours
+- Employee working hours per day
+- Working days
+- Weekends
+- Public holidays
+- Employee leave
+- Existing assignments
+- Queue priority
+- Project dependencies
+- Fixed start dates
+- Locked assignments
+- Allocation percentage
+- Maintenance workload
+- Scheduling buffers
+
+Default settings:
+
+- Monday to Friday working week
+- Eight working hours per day
+- Asia/Karachi timezone
+- Configurable working days and working hours
+- Configurable company holidays
+
+### Scheduling Rules
+
+- An employee's queued work should be scheduled according to queue priority.
+- The next assignment should begin at the earliest eligible working time after preceding commitments.
+- Do not automatically schedule work during weekends, holidays, or employee leave unless explicitly enabled.
+- A new high-priority assignment may be placed ahead of lower-priority assignments.
+- Recalculate all affected future assignments when priorities change.
+- Do not automatically interrupt an in-progress project unless an owner explicitly pauses it.
+- Preserve locked assignments and show warnings if conflicts occur.
+- Support partial-day allocations and split working hours.
+- Prevent overlapping assignments from exceeding employee capacity.
+- Projects must not start before their required predecessor stages are completed unless parallel execution is explicitly enabled.
+
+### Remaining Work Management
+
+Each assignment must have:
+
+- Original estimated hours
+- Consumed hours
+- Remaining hours
+- Revised estimated hours
+- Actual start date
+- Actual completion date
+
+Allow owners to manually update remaining hours without requiring detailed timesheet management.
+
+If a project requires additional hours, automatically update:
+
+- Current project completion date
+- Subsequent queued project dates
+- Employee final availability
+- Department forecasts
+- Overall project delivery forecast
+
+Do not automatically mark work as completed simply because its estimated completion date has passed.
+
+### Planned vs. Forecast Dates
+
+Maintain separate dates for:
+
+- Original planned start
+- Original planned completion
+- Current scheduled start
+- Current forecast completion
+- Actual completion
+- Committed client deadline
+
+Never silently modify a committed client deadline.
+
+Display schedule variance and deadline risks whenever forecasts change.
+
+## 7. Visual Resource Timeline and Gantt Planner
+
+Build a full-width interactive timeline similar to professional resource planning applications.
+
+Provide:
+
+- Daily view
+- Weekly view
+- Monthly view
+- Quarterly view
+
+The left side should list employees grouped by department.
+
+The horizontal axis should represent dates.
+
+Each assigned project should appear as a colored scheduling block on the employee's timeline.
+
+Every block must display:
+
+- Project name
+- Stage
+- Assigned hours
+- Start date
+- Completion date
+- Priority
+- Progress
+
+Use different visual styles for:
+
+- Active projects
+- Queued projects
+- Planned assignments
+- Paused projects
+- Maintenance assignments
+- Leave
+- Holidays
+- Available time
+
+### Timeline Interactions
+
+Allow owners to:
+
+- Drag project blocks horizontally to reschedule them
+- Drag project blocks between compatible resources
+- Resize blocks to revise planned workload or duration
+- Click blocks to edit assignments
+- Zoom in and out
+- Navigate previous and upcoming periods
+- Jump to today's date
+- Filter by department
+- Filter by employee
+- Filter by project
+- Filter by status
+- Show or hide completed work
+
+Provide a vertical Today indicator.
+
+Display weekends and holidays with shaded backgrounds.
+
+Clearly show unscheduled gaps and future available time.
+
+If a block is moved to an incompatible resource or an unavailable date, show a meaningful warning.
+
+All changes made through the timeline must remain synchronized with the project pipeline, resource queues, and executive dashboard.
+
+## 8. Department Queue Management
+
+Every lifecycle stage and department must have its own centralized project queue.
+
+For example:
+
+Design Department:
+
+- Five designers
+- Five active projects
+- Seven queued projects
+- Two unassigned projects
+- Total remaining workload: 240 hours
+- Next expected completion date
+- Next available designer
+- Overall department utilization
+
+Create independent queue views for:
+
+- Design
+- Development
+- QA
+- Deployment
+- Maintenance
+- Custom departments
+
+### Department Queue Features
+
+- Drag-and-drop queue priority
+- Assign projects to resources
+- Reassign projects
+- Compare resource availability
+- Change estimated hours
+- Change project priority
+- View queue waiting time
+- View department workload
+- View next expected project completion
+- View longest-running project
+- View projected department availability
+
+Provide a side-by-side interface showing the unassigned department queue on one side and available department resources with their personal queues on the other.
+
+Allow projects to be dragged directly from the department queue into an employee's queue.
+
+Department queue priority should determine the order of unassigned projects. Employee queue priority should determine the order of assigned projects.
+
+Do not create duplicate workload when a project moves from a department queue to a resource queue.
+
+## 9. New Project Creation
+
+Create a simple but comprehensive project creation form.
+
+Required and optional fields:
+
+- Project name
+- Client name
+- Project description
+- Project category
+- Project source
+- Project manager
+- Project owner
+- Project lock date
+- Target start date
+- Committed delivery date
+- Priority
+- Overall estimated hours
+- Relevant lifecycle stages
+- Estimated hours for each stage
+- Stage dependencies
+- Required resource roles
+- Assigned resources
+- Maintenance period
+- Internal notes
+- External project management tool link
+
+Allow owners to enter the estimated timeline for all project stages during initial creation.
+
+Example:
+
+- Design: 40 hours
+- Development: 160 hours
+- QA: 24 hours
+- Deployment: 8 hours
+- Maintenance: 20 hours
+
+Allow stage estimates to be revised later.
+
+When future stages are not assigned yet, show their dates as tentative forecasts based on compatible department capacity.
+
+Clearly distinguish tentative forecasts from confirmed resource allocations.
+
+## 10. Project Detail View
+
+Every project must have its own detailed overview.
+
+Display:
+
+- Project information
+- Client information
+- Overall progress
+- Current lifecycle stage
+- Original project timeline
+- Current forecast timeline
+- Committed deadline
+- Total estimated hours
+- Total consumed hours
+- Total remaining hours
+- Current assigned resources
+- Upcoming stage assignments
+- Project priority
+- Project risk
+- Project activity history
+
+### Lifecycle Visualization
+
+Display a visual stepper representing the project's complete lifecycle.
+
+Each stage should show:
+
+- Stage status
+- Assigned resources
+- Estimated hours
+- Remaining hours
+- Planned start
+- Planned completion
+- Forecast completion
+- Actual completion
+
+Provide an option to view the entire project's schedule in a Gantt chart.
+
+Allow owners to:
+
+- Edit project information
+- Move the project to another stage
+- Assign resources
+- Update progress
+- Revise remaining hours
+- Pause the project
+- Resume the project
+- Mark a stage as completed
+- Archive the project
+
+## 11. Maintenance Center
+
+Build a dedicated maintenance management module.
+
+Maintenance projects must not disappear from operational planning after deployment.
+
+Support:
+
+- Fixed-hour maintenance assignments
+- Recurring weekly maintenance
+- Recurring monthly maintenance
+- Retainer-based maintenance
+- On-demand maintenance
+- Warranty support
+- Bug-fix requests
+
+Every maintenance project must display:
+
+- Project name
+- Assigned maintenance resource
+- Maintenance start date
+- Maintenance end date
+- Maintenance type
+- Estimated support hours
+- Consumed support hours
+- Remaining support hours
+- Recurring workload
+- Upcoming scheduled work
+- Maintenance priority
+- Status
+
+Allow maintenance work to be assigned to existing developers or dedicated maintenance resources.
+
+Maintenance hours must consume the assigned employee's actual capacity.
+
+For example, if a developer has eight working hours per day and two hours are reserved for maintenance, only six hours remain available for other project work.
+
+Allow maintenance projects to have their own queues and drag-and-drop priorities.
+
+For on-demand support, allow owners to reserve a configurable number of hours per week or month.
+
+Prevent recurring maintenance from being counted twice in workload calculations.
+
+## 12. Capacity Planning and Forecasting
+
+Create a dedicated capacity planning module.
+
+Display:
+
+- Daily capacity
+- Weekly capacity
+- Monthly capacity
+- Allocated hours
+- Available hours
+- Remaining capacity
+- Department utilization
+- Employee utilization
+- Future resource availability
+- Estimated demand
+
+Create a visual workload heatmap.
+
+Each row should represent an employee, and each column should represent a date or week.
+
+Color intensity should indicate workload percentage:
+
+- 0%: Available
+- 1–75%: Normal workload
+- 76–99%: Near capacity
+- 100%: Fully occupied
+- Above 100%: Overallocated or conflicting demand
+
+### Future Availability Forecast
+
+Allow owners to select a future date and see:
+
+- Employees who will be available
+- Departments with available capacity
+- Employees who remain occupied
+- Expected project completions
+- Available working hours
+- Queued workload
+
+### Assignment Recommendations
+
+When a new project is ready for allocation, show recommended employees based on:
+
+- Required skills
+- Department compatibility
+- Earliest availability
+- Current workload
+- Existing queues
+- Expected completion dates
+
+Explain why each employee is recommended.
+
+Recommendations must remain optional. Owners make the final assignment decision.
+
+## 13. What-If Planning Mode
+
+Create a separate planning simulation mode.
+
+Allow owners to experiment with scheduling without immediately modifying live schedules.
+
+Owners should be able to:
+
+- Assign a hypothetical new project
+- Change employee assignments
+- Reorder queues
+- Increase or decrease project hours
+- Move deadlines
+- Add a hypothetical new employee
+- Simulate employee leave
+- Shift projects between resources
+
+Display the impact on:
+
+- Project completion dates
+- Employee availability
+- Department utilization
+- Deadline risks
+- Queue waiting times
+
+Provide:
+
+- Original Schedule
+- Proposed Schedule
+- Impact Summary
+- Apply Changes
+- Discard Changes
+
+No simulated changes should affect live data until explicitly applied.
+
+## 14. Team and Resource Management
+
+Create a team administration module.
+
+Allow owners to:
+
+- Add employees
+- Edit employee profiles
+- Create departments
+- Create custom roles
+- Assign employees to departments
+- Define skills
+- Configure working hours
+- Configure individual working days
+- Configure employee capacity
+- Set employment type
+- Add leave periods
+- Mark employees as active or inactive
+- Configure maintenance reservations
+
+Employees may belong to multiple departments when appropriate.
+
+However, their total working capacity must be shared globally across all departments to prevent double booking.
+
+Each employee must have a dedicated profile containing:
+
+- Current assignments
+- Upcoming queue
+- Availability calendar
+- Historical projects
+- Utilization
+- Leave schedule
+- Total remaining workload
+
+## 15. Priority and Queue Controls
+
+Provide the following default project priorities:
+
+- Critical
+- High
+- Medium
+- Low
+
+Priority labels must be editable.
+
+Support manual queue ordering independently of priority labels.
+
+If an owner manually moves a medium-priority project ahead of a high-priority project, respect the manually defined order and display a visual indicator.
+
+Provide an optional Sort by Priority action.
+
+Do not silently reorder manually arranged queues.
+
+Every queue change must automatically trigger scheduling calculations and update related forecasts.
+
+## 16. Global Filters and Search
+
+Provide powerful but easy-to-use filtering across the application.
+
+Filters:
+
+- Department
+- Employee
+- Project manager
+- Project stage
+- Client
+- Project priority
+- Project status
+- Project category
+- Availability
+- Completion date range
+- Deadline risk
+- Maintenance type
+
+Add saved filter views where possible.
+
+Allow owners to quickly switch between:
+
+- All Operations
+- Design Operations
+- Development Operations
+- QA Operations
+- Maintenance Operations
+- Available Resources
+- Overloaded Resources
+- Upcoming Completions
+- At-Risk Projects
+
+## 17. Activity History and Audit Trail
+
+Maintain a history of important operational changes.
+
+Record:
+
+- Project creation
+- Stage changes
+- Resource assignment
+- Resource reassignment
+- Queue reordering
+- Estimated-hour changes
+- Remaining-hour updates
+- Timeline changes
+- Deadline changes
+- Project completion
+- Maintenance allocations
+
+Display:
+
+- Action performed
+- Previous value
+- Updated value
+- User responsible
+- Date and time
+
+Provide an undo option for recent scheduling changes when safe.
+
+For complex or bulk changes, display a confirmation and impact summary.
+
+## 18. User Roles and Access
+
+The application is primarily for owners and senior management.
+
+Support:
+
+### Owner
+
+- Full access
+- Manage projects
+- Manage employees
+- Manage queues
+- Change priorities
+- Configure settings
+- View all departments
+- View audit history
+
+### Operations Administrator
+
+- Manage allocations
+- Update project stages
+- Update timelines
+- Manage department queues
+
+### Viewer
+
+- Read-only access to authorized dashboards and timelines
+
+Implement backend authorization when using a shared backend. Do not rely solely on hiding UI elements.
+
+Do not add unnecessary employee task-management functionality.
+
+## 19. Application Design and UI/UX
+
+Build a premium, enterprise-grade SaaS interface.
+
+The design must be:
+
+- Modern
+- Minimal
+- Professional
+- Highly visual
+- Desktop-first
+- Responsive
+- Easy to navigate
+- Optimized for operational planning
+
+Use:
+
+- Clean sidebar navigation
+- Compact information-rich cards
+- Consistent spacing
+- Modern typography
+- Subtle borders
+- Clear status indicators
+- Color-coded departments
+- Interactive charts
+- Kanban boards
+- Gantt timelines
+- Workload heatmaps
+- Slide-over detail panels
+- Context menus
+- Tooltips
+- Accessible drag-and-drop controls
+
+Use a professional neutral color palette with blue or indigo as the primary brand color.
+
+Department colors:
+
+- Project Locked: Slate
+- Designing: Purple
+- Development: Blue
+- Testing & QA: Amber
+- Deployment: Indigo
+- Maintenance: Teal
+- Completed: Green
+
+Avoid excessive gradients, oversized cards, decorative illustrations, and unnecessary animations.
+
+Prioritize usability and information density without making the application feel cluttered.
+
+Support light mode and dark mode.
+
+Include clear loading states, empty states, error states, confirmation dialogs, and success notifications.
+
+## 20. Dummy Data and Demonstration Environment
+
+Prepopulate the application with realistic dummy data so the owners can immediately test all functionality.
+
+### Sample Resources
+
+Create 18 fictional employees:
+
+- Designer 01
+- Designer 02
+- Designer 03
+- Designer 04
+- Designer 05
+- Frontend Developer 01
+- Frontend Developer 02
+- Frontend Developer 03
+- Backend Developer 01
+- Backend Developer 02
+- Full-Stack Developer 01
+- Full-Stack Developer 02
+- Mobile Developer 01
+- AI Engineer 01
+- QA Engineer 01
+- QA Engineer 02
+- DevOps Engineer 01
+- Maintenance Engineer 01
+
+Give them different skills, availability, capacities, and project allocations.
+
+### Sample Projects
+
+Create 24 demonstration projects:
+
+1. XaviBoost Marketing Platform
+2. ReviewDock
+3. Ranked Arena
+4. ECOMPEE Compliance Platform
+5. ARRA SaaS Platform
+6. AI Invoice Automation
+7. AI Receptionist Platform
+8. CRM Dashboard
+9. E-Commerce Management System
+10. Field Service Management
+11. AI Document Processing
+12. Healthcare Booking Portal
+13. Real Estate Marketplace
+14. Customer Support AI Agent
+15. Inventory Management Platform
+16. Learning Management System
+17. Mobile Loyalty Application
+18. Restaurant Management System
+19. Recruitment Automation Platform
+20. Business Analytics Dashboard
+21. Financial Reporting Platform
+22. AI Content Generator
+23. Enterprise Admin Portal
+24. Logistics Tracking System
+
+All projects must contain fictional demonstration schedules and assignments.
+
+Distribute projects across different lifecycle stages, employee queues, and unassigned department queues.
+
+Include realistic estimated workloads ranging from eight hours to several hundred hours.
+
+Generate dates relative to the current date so the demonstration remains usable.
+
+### Demonstration Scenarios
+
+Include:
+
+- An available designer
+- A designer with three queued projects
+- A developer fully occupied for several weeks
+- A developer with partially available capacity
+- A project approaching its deadline
+- A project forecast to miss its deadline
+- Multiple unassigned development projects
+- A project requiring multiple developers
+- A project ready to move from design to development
+- An employee on scheduled leave
+- A paused project
+- A locked future assignment
+- A recurring maintenance allocation
+- A department experiencing a bottleneck
+- A project requiring revised estimated hours
+
+Add a Reset Demo Data option in Settings.
+
+## 21. Data Architecture
+
+Design a structured, extensible relational data model.
+
+Core entities should include:
+
+- Users
+- Roles
+- Departments
+- Resources
+- Resource Skills
+- Working Calendars
+- Holidays
+- Employee Leave
+- Projects
+- Lifecycle Stages
+- Project Stages
+- Resource Assignments
+- Department Queue Entries
+- Resource Queue Entries
+- Assignment Dependencies
+- Maintenance Plans
+- Maintenance Occurrences
+- Scheduling Baselines
+- Activity Logs
+- Planning Scenarios
+- Application Settings
+
+Maintain stable IDs and relationships between entities.
+
+Use a single source of truth for assignments and scheduling data.
+
+Do not maintain conflicting independent datasets for the Kanban board, timeline, queues, and dashboard.
+
+All views must derive their information from the same scheduling and project state.
+
+## 22. Technical Implementation
+
+Use a modern, maintainable application architecture.
+
+Preferred frontend stack:
+
+- React
+- TypeScript
+- Tailwind CSS
+- Lucide icons
+- dnd-kit for drag-and-drop interactions
+- Recharts or an equivalent library for analytics
+- date-fns or an equivalent library for date calculations
+
+Use reusable components, strong TypeScript typing, and modular architecture.
+
+Separate the scheduling engine from the UI components.
+
+Implement a centralized application state and a data repository layer.
+
+For the initial demonstration, implement persistent local storage if a database is not configured.
+
+If a suitable backend is available, implement secure authentication, persistent database storage, server-side authorization, and shared access across multiple owners.
+
+Structure the repository layer so the local demonstration can later be migrated to a shared backend without rebuilding the application.
+
+Provide import and export functionality for JSON data.
+
+Support CSV exports for resource allocations, project schedules, department queues, and capacity reports.
+
+Do not require an external AI API or paid API to run the core scheduling functionality.
+
+## 23. Critical Functional Requirements
+
+The following interactions must actually work:
+
+- Create a new project.
+- Configure its lifecycle stages and estimated hours.
+- Add new employees and departments.
+- Assign a project to an employee.
+- Drag a project between lifecycle stages.
+- Move a project into a department queue.
+- Drag a project from a department queue into an employee's queue.
+- Reorder projects within an employee's queue.
+- Reorder department queues.
+- Automatically recalculate scheduled dates.
+- Update employee availability.
+- Edit estimated and remaining hours.
+- Drag project blocks on the timeline.
+- Reassign projects between compatible employees.
+- Schedule employee leave.
+- Reserve maintenance capacity.
+- Mark project stages as completed.
+- Automatically update dashboard statistics.
+- Simulate scheduling changes.
+- Save changes after page refresh.
+- Reset the application to its original demonstration state.
+
+Every visible button and interactive control must have meaningful functionality.
+
+Do not create placeholder buttons or hardcoded dashboard statistics.
+
+## 24. Acceptance and Testing Scenarios
+
+Verify the following scenarios before considering the application complete.
+
+### Scenario A: Project Assignment
+
+Create a 40-hour development assignment for an available developer working eight hours per day.
+
+The expected duration should be five working days, excluding unavailable dates.
+
+### Scenario B: Queue Scheduling
+
+Assign another 24-hour project to the same developer.
+
+The second project must be scheduled after the first assignment, and final availability must reflect the combined workload.
+
+### Scenario C: Priority Reordering
+
+Move the second queued project ahead of another queued assignment.
+
+All affected forecast dates must update automatically without interrupting current active work.
+
+### Scenario D: Stage Transition
+
+Move a completed design project into development.
+
+The system should preserve design history and allow the project to be assigned to a developer or placed in the development queue.
+
+### Scenario E: Employee Leave
+
+Add two working days of leave to an occupied employee's calendar.
+
+Affected unlocked schedules must be recalculated.
+
+### Scenario F: Maintenance Allocation
+
+Reserve two hours per working day for maintenance.
+
+The employee's remaining daily capacity for regular project work should become six hours.
+
+### Scenario G: Deadline Risk
+
+Increase the remaining workload of a project until its forecast completion exceeds its committed deadline.
+
+The dashboard must display a deadline-risk warning.
+
+### Scenario H: Multiple Resources
+
+Assign frontend and backend work to separate developers.
+
+Calculate stage completion based on the latest required assignment completion date.
+
+### Scenario I: Planning Simulation
+
+Change assignments in What-If Planning mode.
+
+Verify that live project schedules remain unchanged until the scenario is applied.
+
+### Scenario J: Data Persistence
+
+Refresh the application and verify that projects, employees, priorities, queues, and schedule changes remain saved.
+
+## 25. Final Build Instructions
+
+Generate the complete functional application, not merely a visual mockup or a written implementation plan.
+
+Make the Executive Overview the default landing page.
+
+The Resource Planner, Project Pipeline, Department Queues, and Timeline Calendar must be the strongest and most polished modules.
+
+All dashboard metrics must be dynamically calculated from actual application data.
+
+Prioritize the scheduling engine, drag-and-drop resource allocation, queue management, availability forecasting, and cross-view synchronization over decorative features.
+
+Build the interface so company owners can operate the system without technical knowledge.
+
+The final experience should feel like a centralized visual command center where owners can understand the entire company's operational workload and confidently decide which project should be assigned to which employee and when.
+
+Start with the populated demonstration environment, allowing the owners to immediately experiment with projects, timelines, resource assignments, and priorities.

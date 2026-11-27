@@ -1,0 +1,216 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-brand-blue: #00aeef;
+  --color-brand-orange: #ff6600;
+  --color-brand-dark-blue: #008bbf;
+  --color-brand-light-blue: #66ccff;
+  --color-brand-soft-blue: #66d0ff;
+  --color-brand-dark-orange: #cc5100;
+  --color-brand-light-orange: #ff9933;
+  --color-brand-soft-orange: #ff9966;
+  --color-brand-ink: #122b3c;
+  --color-brand-link: #006489;
+  --color-black: #000000;
+  --color-white: #ffffff;
+  --color-slate-50: #f5f5f5;
+  --color-slate-100: #eff3f5;
+  --color-slate-200: #e0e0e0;
+  --color-slate-300: #c5cfd5;
+  --color-slate-400: #6b7780;
+  --color-slate-500: #5c6971;
+  --color-slate-600: #49575f;
+  --color-slate-700: #333333;
+  --color-slate-800: #253b48;
+  --color-slate-900: #142631;
+  --color-slate-950: #0b1820;
+  --color-success: #22c55e;
+  --color-error: #ef4444;
+}
+
+/* Existing status utilities share the brand's cool and warm scales. */
+@theme inline {
+  --color-blue-50: #eefaff;
+  --color-blue-200: #bce9fb;
+  --color-blue-300: var(--color-brand-soft-blue);
+  --color-blue-400: var(--color-brand-light-blue);
+  --color-blue-600: var(--color-brand-link);
+  --color-blue-700: #005473;
+  --color-blue-800: #00435d;
+  --color-blue-900: #153f55;
+  --color-blue-950: #0b2d3f;
+  --color-indigo-50: var(--color-blue-50);
+  --color-indigo-200: var(--color-blue-200);
+  --color-indigo-300: var(--color-brand-soft-blue);
+  --color-indigo-400: var(--color-brand-light-blue);
+  --color-indigo-500: var(--color-brand-blue);
+  --color-indigo-600: var(--color-brand-link);
+  --color-indigo-700: #005473;
+  --color-indigo-800: #00435d;
+  --color-indigo-900: #153f55;
+  --color-indigo-950: #0b2d3f;
+  --color-teal-50: #ebf8ff;
+  --color-teal-100: #ddf3ff;
+  --color-teal-200: #bce7fa;
+  --color-teal-300: var(--color-brand-soft-blue);
+  --color-teal-400: var(--color-brand-light-blue);
+  --color-teal-500: var(--color-brand-dark-blue);
+  --color-teal-600: #00668d;
+  --color-teal-700: #005473;
+  --color-teal-800: #00435d;
+  --color-teal-900: #153f55;
+  --color-teal-950: #0b2d3f;
+  --color-amber-50: #fff4e8;
+  --color-amber-100: #ffebd5;
+  --color-amber-200: color-mix(in srgb, var(--color-brand-dark-orange) 25%, #fff4e8);
+  --color-amber-300: #ffbd7a;
+  --color-amber-400: var(--color-brand-light-orange);
+  --color-amber-500: var(--color-brand-orange);
+  --color-amber-600: #a33f00;
+  --color-amber-700: #893500;
+  --color-amber-800: #722e00;
+  --color-amber-900: #64371a;
+  --color-amber-950: #42240f;
+  --color-purple-50: #fff3ec;
+  --color-purple-200: #ffd6c2;
+  --color-purple-300: #ffbd9c;
+  --color-purple-400: var(--color-brand-soft-orange);
+  --color-purple-600: #a64113;
+  --color-purple-700: #8b3811;
+  --color-purple-900: #63331e;
+  --color-purple-950: #422518;
+  --color-emerald-50: color-mix(in srgb, var(--color-success) 8%, white);
+  --color-emerald-200: color-mix(in srgb, var(--color-success) 32%, white);
+  --color-emerald-300: #95ecb5;
+  --color-emerald-400: #67e499;
+  --color-emerald-500: var(--color-success);
+  --color-emerald-600: #11763a;
+  --color-emerald-700: #126131;
+  --color-emerald-900: #174629;
+  --color-emerald-950: #102e1c;
+  --color-red-50: color-mix(in srgb, var(--color-error) 7%, white);
+  --color-red-200: color-mix(in srgb, var(--color-error) 29%, white);
+  --color-red-300: #ffb0b0;
+  --color-red-400: #ff9090;
+  --color-red-500: var(--color-error);
+  --color-red-600: #b91f2a;
+  --color-red-700: #9c222b;
+  --color-red-900: #56232a;
+  --color-red-950: #38191d;
+}
+
+@utility action-primary {
+  background-color: var(--color-brand-link);
+  border-color: var(--color-brand-link);
+  color: var(--color-white);
+  transition: background-color 150ms ease;
+  &:hover:not(:disabled) {
+    background-color: #005473;
+  }
+}
+
+@layer base {
+  :root {
+    --font-display: 'Plus Jakarta Sans', system-ui, sans-serif;
+    --font-sans: 'DM Sans', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brand-dark-blue);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  input, select, textarea {
+    accent-color: var(--color-brand-dark-blue);
+  }
+
+  .dark {
+    color-scheme: dark;
+    --color-slate-400: #a9b7bf;
+    --color-slate-500: #85959f;
+  }
+}
+
+@layer components {
+  .dashboard-hero {
+    background: linear-gradient(115deg, #e3f7ff 0%, #f4fbff 54%, #fff1e6 100%);
+  }
+
+  .dark .dashboard-hero {
+    background: linear-gradient(115deg, #133b50 0%, #183344 54%, #382a23 100%);
+  }
+}
+
+/* Custom subtle scrollbars for dense operational grids & timelines */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.55);
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.4);
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.65);
+}
+@media print {
+  body:has(#print-payroll-slip) * { visibility: hidden; }
+  body:has(#print-payroll-slip) { overflow: visible; }
+  body:has(#print-payroll-slip) main { overflow: visible; }
+  #print-payroll-slip, #print-payroll-slip * { visibility: visible !important; }
+  #print-payroll-slip { position: fixed; inset: 0 auto auto 0; width: 100%; border: 0; }
+}
+
+@layer components {
+  .operations-dashboard-hero {
+    background: #081c2a;
+  }
+
+  .operations-dashboard-art {
+    background-image: linear-gradient(90deg, #081c2a 0%, rgb(8 28 42 / 30%) 32%, transparent 62%),
+      url('/assets/operations-dashboard-hero.webp');
+    background-position: center;
+    background-size: cover;
+  }
+
+  @media (max-width: 639px) {
+    .operations-dashboard-art {
+      opacity: .28;
+    }
+  }
+}

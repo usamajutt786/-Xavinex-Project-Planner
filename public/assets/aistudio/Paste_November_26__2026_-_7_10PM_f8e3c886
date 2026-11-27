@@ -1,0 +1,1759 @@
+# Build Xavinex — Project & Resource Planning Dashboard
+
+## 1. Application Objective
+
+Build a complete, fully functional, modern, lightweight web application called **Xavinex Project Planner**.
+
+This application is exclusively designed for the owners and management of Xavinex, a software development company.
+
+The purpose is to provide a centralized visual overview of all company projects, project assignments, employee availability, individual project queues, project priorities, expected completion dates, maintenance periods, and upcoming workload.
+
+This is NOT a traditional project management application.
+
+Project managers already use separate tools to manage detailed project tasks, sprints, technical execution, and communication.
+
+Do not build a Jira, ClickUp, or Monday.com clone.
+
+Keep the application simple, seamless, lightweight, and focused on company-level project and resource planning.
+
+The owners should immediately be able to understand:
+
+- Which projects are currently active?
+- Which stage is each project in?
+- Which designer is working on which project?
+- Which developer is managing which project?
+- Which QA person is responsible for testing?
+- Which developer is responsible for maintenance?
+- When will each employee become available?
+- How many projects are currently assigned to each employee?
+- What is the priority of each employee's assigned projects?
+- Which projects are currently unassigned?
+- Which project will finish today, tomorrow, or next week?
+- When will a project's maintenance period expire?
+- What happens to employee availability when another project is assigned?
+
+The core experience must be simple enough for company owners to operate without technical knowledge.
+
+## 2. Main Application Navigation
+
+Create the following sidebar navigation in this exact order:
+
+### Primary Navigation
+
+1. Dashboard
+2. All Projects
+3. Designing
+4. Development
+5. QA & Testing
+6. Maintenance
+7. Overall Project Queue
+8. Completed Projects
+9. Team Management
+
+### Planning Tools
+
+10. Drag & Drop Planner
+11. Timeline Calendar
+12. Capacity & Forecasting
+
+### Administration
+
+13. Settings
+
+The main operational modules must appear first.
+
+Drag & Drop Planner, Timeline Calendar, and Capacity & Forecasting must appear near the bottom of the sidebar because they are secondary planning tools.
+
+Do not make advanced planning tools the primary way to operate the application.
+
+All regular project creation, assignment, and management functionality must work through simple buttons, selection dialogs, and forms.
+
+## 3. Project Lifecycle
+
+The default company project workflow is:
+
+Project Locked → Designing → Development → QA & Testing → Maintenance → Completed
+
+### Project Locked
+
+A new project has been confirmed with a client and added to the system.
+
+The project may initially remain unassigned.
+
+### Designing
+
+The project is assigned to a designer or placed in the unassigned designing queue.
+
+### Development
+
+Once designing is completed, the project moves to development, where it is assigned to one or more developers.
+
+### QA & Testing
+
+Once development is completed, the project moves to QA for testing.
+
+### Maintenance
+
+Once the project has been delivered and approved for maintenance, its committed maintenance period begins.
+
+### Completed
+
+Once the maintenance period has expired, the project becomes completed.
+
+Allow projects to skip stages when they are not required.
+
+For example, an existing website bug-fixing project may not require a designing stage.
+
+Allow projects to move back to a previous stage if revisions are required.
+
+Maintain project history throughout the lifecycle.
+
+## 4. Executive Dashboard
+
+Create a clean and compact executive dashboard as the default landing page.
+
+### Dashboard Statistics
+
+Display the following dynamically calculated metrics:
+
+- Total projects
+- Active projects
+- Unassigned projects
+- Projects in designing
+- Projects in development
+- Projects in QA
+- Projects in maintenance
+- Completed projects
+- Available team members
+- Busy team members
+- Total queued projects
+- Projects completing today
+- Projects completing this week
+
+All statistics must be clickable and open the corresponding filtered list.
+
+### Project Stage Overview
+
+Show the number of projects in each lifecycle stage.
+
+Each stage should display:
+
+- Total projects
+- Currently in progress
+- Assigned but waiting
+- Unassigned projects
+- Next expected completion
+
+### Upcoming Project Completions
+
+Display a chronological list of projects expected to complete their current stage.
+
+Include:
+
+- Project name
+- Current stage
+- Assigned employee names
+- Expected completion date
+- Remaining estimated workload
+- Status
+
+Group projects by:
+
+- Today
+- Tomorrow
+- This week
+- Next week
+- Later
+
+### Upcoming Employee Availability
+
+Display employees who will become available soon.
+
+Show:
+
+- Employee name
+- Current project or projects
+- Number of queued projects
+- Current project completion date
+- Final busy-until date
+- Availability status
+
+Do not show unnecessary technical specializations or detailed employee profiles on the dashboard.
+
+### Maintenance Expiry Overview
+
+Display:
+
+- Projects whose maintenance expires today
+- Projects whose maintenance expires this week
+- Upcoming maintenance expirations
+- Assigned maintenance developers
+- Remaining maintenance days
+
+Keep the dashboard compact and easy to scan.
+
+## 5. Team Management
+
+Create a dedicated Team Management page.
+
+Company owners must be able to manually add their actual team members.
+
+Create three primary employee categories:
+
+- Designers
+- Developers
+- QA Team
+
+Do not divide developers into frontend developers, backend developers, full-stack developers, mobile developers, or AI engineers.
+
+In our company, a developer generally manages an entire project rather than being responsible for only one technical component.
+
+A developer may also work on maintenance projects.
+
+### Add Team Member
+
+Provide a simple form containing:
+
+- Employee name
+- Profile picture or initials (optional)
+- Department
+- Daily working hours
+- Working days
+- Joining or availability date (optional)
+- Active or inactive status
+- Notes (optional)
+
+Employee names must be entered manually by owners.
+
+Do not force users to enter skill tags, technical expertise, experience levels, or detailed job designations.
+
+Allow owners to:
+
+- Add designers
+- Add developers
+- Add QA employees
+- Edit employee names
+- Change employee department
+- Update working hours
+- Mark employees inactive
+- Add employee leave or unavailable dates
+- View employee assignments
+- View individual employee queues
+
+When a new employee is added without existing assignments, immediately display that employee as Available.
+
+The new employee must automatically appear in the relevant assignment selection list.
+
+Use actual employee names throughout the application.
+
+Never display generic labels such as Designer 01, Developer 02, or QA Engineer 03.
+
+## 6. New Project Creation
+
+Create a prominent Add Project button.
+
+The project creation process must be simple and fast.
+
+Include the following fields:
+
+- Project name
+- Client name
+- Project description (optional)
+- Project locked date
+- Expected project start date
+- Target delivery date (optional)
+- Project priority
+- Current stage
+- Estimated design duration
+- Estimated development duration
+- Estimated QA duration
+- Maintenance duration
+- Assigned designer (optional)
+- Assigned developers (optional)
+- Assigned QA employee (optional)
+- Project manager name (optional)
+- External project management link (optional)
+- Internal notes (optional)
+
+Allow estimated stage duration to be entered using:
+
+- Hours
+- Working days
+- Weeks
+- Months
+
+Convert work estimates into scheduling units internally.
+
+Maintenance duration must be managed separately as a calendar-based duration.
+
+Allow the project to be saved without assigning any employees.
+
+An unassigned project should automatically appear in the relevant stage's unassigned project queue.
+
+For example, if a new project is created in Designing without a designer, it should appear under Designing → Unassigned Projects.
+
+Project owners should be able to edit estimated durations at any time.
+
+## 7. All Projects Page
+
+Create a centralized list of every project in the company.
+
+Display:
+
+- Project name
+- Client name
+- Current stage
+- Assigned employee names
+- Priority
+- Current stage status
+- Project locked date
+- Expected delivery date
+- Current forecast completion date
+- Maintenance status
+- Overall project status
+
+Provide filters for:
+
+- Project stage
+- Employee
+- Priority
+- Status
+- Completion date
+- Client name
+
+Provide simple search functionality.
+
+Every project should support the following actions:
+
+- View project
+- Edit project
+- Assign employee
+- Change priority
+- Update estimated duration
+- Update remaining duration
+- Move to next stage
+- Move to previous stage
+- Pause project
+- Resume project
+- Archive project
+
+Do not add detailed task lists, subtasks, sprint management, employee productivity tracking, or technical issue management.
+
+## 8. Designing Module
+
+Create a dedicated Designing page.
+
+The page must display:
+
+- Total designing projects
+- Projects currently being designed
+- Assigned projects waiting in queues
+- Unassigned design projects
+- Available designers
+- Busy designers
+- Next expected design completion
+
+Divide the page into two main sections.
+
+### Section A: Unassigned Design Projects
+
+Display projects that require designing but have not yet been assigned.
+
+Every project card should contain:
+
+- Project name
+- Client name
+- Estimated design duration
+- Priority
+- Date added
+- Assign Designer button
+
+### Section B: Designers and Their Queues
+
+Display every designer using their actual name.
+
+For example:
+
+Rafi  
+Current Project: Website Redesign  
+Current Project Ends: 30 November  
+Queued Projects: 4  
+Busy Until: 22 December
+
+Under the employee card, display their project queue in order:
+
+- Currently working on: Website Redesign
+- Queue Position 1: CRM Dashboard
+- Queue Position 2: AI Receptionist
+- Queue Position 3: E-Commerce Platform
+- Queue Position 4: Booking Application
+
+Every queued project must display:
+
+- Project name
+- Priority
+- Estimated duration
+- Remaining duration
+- Scheduled start date
+- Expected completion date
+- Queue position
+- Status
+
+Allow owners to:
+
+- Assign additional projects
+- Change queue position
+- Change project priority
+- Update project duration
+- Reassign projects
+- Remove assignments
+- Mark designing as started
+- Mark designing as completed
+- Move completed design projects to Development
+
+### Designer Assignment Workflow
+
+When the owner clicks Assign Designer, open a selection dialog showing ALL active designers added through Team Management.
+
+For each designer, display:
+
+- Actual name
+- Available or busy status
+- Current project
+- Current project expected completion
+- Number of queued projects
+- Total remaining workload
+- Final busy-until date
+
+Available designers should be easy to identify.
+
+If a designer already has four or five projects, the owner must still be able to assign another project to that designer.
+
+Do not prevent assignments merely because the designer is busy.
+
+The new project should be added to the designer's personal queue and automatically extend the designer's busy-until date.
+
+Example:
+
+Rafi already has five projects and is busy until 22 December.
+
+A new project requiring ten working days is assigned to Rafi.
+
+The system must schedule it after existing commitments and automatically calculate Rafi's new final availability date.
+
+If a newly added designer has no assigned projects, display that designer as Available and allow immediate project assignment.
+
+## 9. Development Module
+
+Create a dedicated Development page using the same simple structure as the Designing module.
+
+Display:
+
+- Total development projects
+- Active development projects
+- Unassigned development projects
+- Queued development projects
+- Available developers
+- Busy developers
+- Next expected development completion
+
+### Unassigned Development Projects
+
+Projects that have completed designing should appear here when no developer has been assigned.
+
+Each project card must include:
+
+- Project name
+- Client name
+- Estimated development duration
+- Project priority
+- Design completion date
+- Target delivery date
+- Assign Developer button
+
+### Developer Cards
+
+Display all developers by their actual names.
+
+For example:
+
+Zaid  
+Nishad  
+Hashim  
+Ahsan Noman  
+Ahmed  
+Rustam
+
+Do not add technical role labels to their cards.
+
+Each developer card should show:
+
+- Developer name
+- Current active project or projects
+- Current project expected completion
+- Number of queued projects
+- Total assigned projects
+- Total remaining workload
+- Final busy-until date
+- Available or busy status
+
+Clicking a developer card must expand or open their complete personal project queue.
+
+### Developer Assignment Workflow
+
+When the owner clicks Assign Developer, show all developers added to the system.
+
+For each developer, show:
+
+- Developer name
+- Availability status
+- Current project or projects
+- Current project completion date
+- Total queued projects
+- Remaining workload
+- Final busy-until date
+
+Allow the owner to select any developer, even if that developer already has multiple projects assigned.
+
+Before confirming, display:
+
+- Selected developer
+- Project duration
+- Queue position
+- Expected project start date
+- Expected project completion date
+- Developer's current busy-until date
+- Developer's revised busy-until date
+
+By default, place newly assigned projects at the end of the developer's queue.
+
+Allow owners to select a different queue position before confirming.
+
+### Example Assignment
+
+Zaid is currently busy until 30 November.
+
+On 15 November, management assigns another project requiring approximately one month of development.
+
+The new project must be added to Zaid's queue.
+
+It should start after his existing commitments, not automatically on the assignment date.
+
+The system should extend Zaid's busy-until date accordingly.
+
+The final date must be calculated using configured working days, hours, and duration settings.
+
+### Project Ownership
+
+By default, one developer manages one complete project.
+
+Do not automatically split a project into frontend, backend, database, mobile, or AI components.
+
+One developer may have multiple projects assigned simultaneously, including active projects and future queued projects.
+
+A project may also be assigned to multiple developers if required.
+
+When multiple developers are assigned:
+
+- Display all assigned developer names.
+- Allow separate workload estimates for each developer.
+- Calculate availability independently for each developer.
+- Allow developers to work together on the same project.
+- Consider the latest required developer assignment completion when forecasting the development stage completion.
+
+Do not automatically duplicate the project's full estimated workload across every assigned developer.
+
+## 10. Individual Employee Queues
+
+Every designer, developer, and QA employee must have an independent personal project queue.
+
+The queue must contain all relevant current and future commitments.
+
+Example:
+
+### Zaid's Project Queue
+
+Current Project:
+
+Ranked Arena  
+Remaining Duration: 10 working days
+
+Upcoming Projects:
+
+1. CRM Automation — 15 working days — High Priority
+2. AI Invoice Platform — 5 working days — Medium Priority
+3. Customer Portal — 8 working days — Low Priority
+
+Display:
+
+- Current project or projects
+- Upcoming queued projects
+- Current project completion
+- Total remaining workload
+- Total queue duration
+- Final busy-until date
+
+Every assignment must have:
+
+- Project name
+- Stage
+- Assigned date
+- Priority
+- Queue position
+- Estimated duration
+- Remaining duration
+- Scheduled start
+- Expected completion
+- Status
+
+Support the following statuses:
+
+- Queued
+- In Progress
+- Paused
+- Ready for Next Stage
+- Completed
+
+Allow management to:
+
+- Move a project up in the queue
+- Move a project down in the queue
+- Change queue position using a simple number selector
+- Change priority
+- Edit estimated duration
+- Update remaining duration
+- Pause or resume an assignment
+- Reassign projects
+- Mark an assignment as completed
+
+Provide simple Up and Down controls so owners do not need to use drag and drop for everyday operations.
+
+Drag-and-drop queue reordering must also be supported through the dedicated Drag & Drop Planner.
+
+Whenever queue position or workload changes, automatically recalculate the affected future assignments and employee availability.
+
+## 11. Multiple Active Projects
+
+The system must support both sequential and parallel project execution.
+
+By default, schedule projects sequentially according to the employee's personal queue.
+
+However, owners must be able to mark more than one project as active when a developer or designer is genuinely working on multiple projects.
+
+For parallel work, allow a simple daily workload allocation.
+
+Example:
+
+Ahmed works eight hours per day.
+
+- Project A: Five hours per day
+- Project B: Three hours per day
+
+Calculate the expected completion dates of both projects using their allocated daily hours.
+
+Do not allocate eight hours per day independently to both projects.
+
+Display a warning when assigned parallel work exceeds the employee's actual daily capacity.
+
+Keep this functionality optional and simple.
+
+The normal assignment process should use sequential scheduling without requiring users to configure advanced allocation percentages.
+
+## 12. QA & Testing Module
+
+Create a dedicated QA & Testing page.
+
+Use the same assignment and queue structure as Designing and Development.
+
+Display:
+
+- Projects waiting for QA
+- Projects currently undergoing testing
+- Assigned QA projects
+- Unassigned QA projects
+- Available QA employees
+- Busy QA employees
+- Next expected QA completion
+
+When development is completed, allow the owner to move the project to QA.
+
+The project should appear in the unassigned QA queue unless a QA employee is already confirmed for that stage.
+
+Clicking Assign QA must display all manually added QA employees, along with their names and availability.
+
+Every QA employee should have their own project queue.
+
+Allow management to:
+
+- Assign QA projects
+- Add multiple projects to an employee's queue
+- Change priorities
+- Change estimated testing duration
+- Update remaining duration
+- Mark testing as completed
+- Return projects to Development when fixes are required
+- Mark projects ready for delivery and maintenance
+
+When QA is completed, show a button called Start Maintenance.
+
+Do not automatically start maintenance just because the estimated QA completion date has arrived.
+
+Maintenance must begin when management explicitly confirms the transition.
+
+## 13. Maintenance Module
+
+Maintenance is an important part of the project lifecycle and must have its own dedicated page.
+
+After project development and QA have been completed and the project has been delivered, owners can move the project into Maintenance.
+
+When a project enters Maintenance, its actual maintenance period starts.
+
+### Start Maintenance Workflow
+
+When the owner clicks Start Maintenance, display a simple confirmation form containing:
+
+- Project name
+- Client name
+- Assigned maintenance developer or developers
+- Maintenance start date
+- Committed maintenance duration
+- Automatically calculated maintenance end date
+- Optional estimated maintenance workload
+- Internal notes
+
+Automatically prefill the developer or developers who completed the development stage.
+
+Allow owners to change the maintenance developer if needed.
+
+The default maintenance start date should be the date the project is moved into Maintenance.
+
+Allow owners to manually select a different actual start date where necessary.
+
+### Maintenance Duration
+
+Support:
+
+- Days
+- Weeks
+- Calendar months
+- Custom end date
+
+For example:
+
+Project: Ranked Arena  
+Maintenance Start: 30 November  
+Maintenance Duration: 1 calendar month  
+Maintenance End: 30 December
+
+Calculate the maintenance period using calendar dates, including weekends.
+
+Use proper calendar-month arithmetic.
+
+For example, if a month does not contain the original start day, use the appropriate last day of the destination month.
+
+The maintenance commitment must not be calculated using the employee's working-day schedule.
+
+### Maintenance Project Cards
+
+Every project in Maintenance should display:
+
+- Project name
+- Client name
+- Assigned developer names
+- Maintenance start date
+- Maintenance end date
+- Total maintenance duration
+- Elapsed maintenance days
+- Remaining maintenance days
+- Maintenance status
+- Estimated support workload, if entered
+
+Include a simple visual progress bar for the maintenance period.
+
+### Maintenance Statuses
+
+Use:
+
+- Active Maintenance
+- Expiring Soon
+- Expired
+- Extended
+- Completed
+
+### Maintenance Developer Workload
+
+Developers assigned to maintenance projects should remain visible in their regular developer profiles.
+
+However, a one-month maintenance commitment does not mean the developer is occupied full-time for one month.
+
+Separate maintenance coverage from actual maintenance workload.
+
+For example:
+
+Zaid is responsible for a project under maintenance until 30 December.
+
+The project only requires an estimated four hours of maintenance per week.
+
+Only those four hours should reduce Zaid's available development capacity.
+
+If no maintenance workload is entered, display the maintenance responsibility without blocking the developer's entire calendar.
+
+Allow owners to optionally enter:
+
+- Total estimated maintenance hours
+- Weekly reserved maintenance hours
+- Specific maintenance work duration
+
+Any reserved maintenance hours must affect employee availability calculations.
+
+Do not count the same maintenance workload twice.
+
+### Maintenance Expiry
+
+When the committed maintenance period reaches its end date, automatically move the project to Completed Projects unless maintenance has been extended or an owner has explicitly placed the project on hold.
+
+Record the completion date.
+
+Keep the maintenance history and assigned developer information.
+
+Allow owners to:
+
+- Extend the maintenance period
+- Edit the maintenance end date
+- Change maintenance developers
+- Update estimated maintenance workload
+- Complete maintenance early with confirmation
+- Reopen a completed project if necessary
+
+### Maintenance Notifications
+
+Display internal dashboard notifications when:
+
+- Maintenance starts
+- Maintenance will expire within seven days
+- Maintenance will expire within three days
+- Maintenance expires today
+- Maintenance has been completed
+
+Provide an optional Copy Client Message action when maintenance starts.
+
+Generate a simple message containing the confirmed maintenance start date and maintenance end date.
+
+Do not automatically send messages to clients.
+
+## 14. Overall Project Queue — Primary Module
+
+Create a separate page called Overall Project Queue.
+
+This is one of the most important modules.
+
+Unlike employee-specific queues, this page must display the chronological project schedule of the entire company.
+
+Aggregate all relevant active and queued project commitments from:
+
+- Designing
+- Development
+- QA & Testing
+- Maintenance
+
+The default view must be sorted by expected completion date, from earliest to latest.
+
+The queue must not be grouped by individual developer by default.
+
+It should show the complete company schedule independent of employee ownership.
+
+### Chronological Grouping
+
+Group projects under date headings:
+
+- Today
+- Tomorrow
+- Specific upcoming dates
+- This week
+- Next week
+- Later dates
+
+Example:
+
+26 November:
+
+- Website Redesign — Designing — Rafi
+
+27 November:
+
+- AI Invoice — Development — Nishad
+
+30 November:
+
+- Ranked Arena — Development — Zaid
+- CRM Dashboard — Designing — Sara
+- Customer Portal — QA — Hammad
+
+5 December:
+
+- ReviewDock — Development — Ahmed
+
+10 December:
+
+- ECOMPEE — Development — Hashim
+
+### Project Queue Information
+
+For every entry, display:
+
+- Project name
+- Client name
+- Current stage
+- Assigned employee name or names
+- Scheduled start date
+- Expected completion date
+- Remaining duration
+- Priority
+- Status
+
+Clearly distinguish:
+
+- Expected current-stage completion
+- Expected overall delivery
+- Maintenance expiry
+
+Provide a toggle between these three views.
+
+Do not represent design completion as final project completion.
+
+### Overall Queue Filters
+
+Allow filtering by:
+
+- All stages
+- Designing
+- Development
+- QA
+- Maintenance
+- Employee name
+- Priority
+- Date range
+- Current status
+
+Provide quick filters:
+
+- Completing Today
+- Completing Tomorrow
+- Next 7 Days
+- Next 30 Days
+- Overdue
+- All Upcoming
+
+Projects without confirmed dates should appear in a separate Unscheduled section.
+
+If a project is assigned to multiple developers, display one aggregated project-stage entry with all assigned names instead of duplicate project entries.
+
+Whenever an individual queue changes, the Overall Project Queue must update automatically.
+
+## 15. Stage-Specific Completion Queues
+
+In addition to the Overall Project Queue, every operational stage must have its own completion queue.
+
+### Designing Completion Queue
+
+Show all scheduled designing projects across all designers, sorted by expected completion date.
+
+### Development Completion Queue
+
+Show all scheduled development projects across all developers, sorted by expected completion date.
+
+### QA Completion Queue
+
+Show all scheduled testing projects across all QA employees, sorted by expected completion date.
+
+### Maintenance Expiry Queue
+
+Show all active maintenance projects sorted by maintenance end date.
+
+Each stage should display:
+
+- Which project is completing next
+- Which employee is responsible
+- Which project is currently overdue
+- Which project has the longest remaining duration
+- Which projects are waiting to start
+
+Allow the owners to switch between employee-based and completion-date-based views within each stage.
+
+## 16. Automatic Scheduling and Availability Calculation
+
+Implement a reliable, deterministic scheduling engine.
+
+The system must automatically calculate employee availability based on:
+
+- Current assignments
+- Remaining project duration
+- Upcoming queued projects
+- Queue order
+- Employee working hours
+- Working days
+- Employee leave
+- Reserved maintenance workload
+- Parallel project allocations, if enabled
+
+### Default Scheduling Configuration
+
+Use:
+
+- Eight working hours per day
+- Monday to Friday working days
+- Asia/Karachi timezone
+
+Make working hours and working days configurable for the company and individual employees.
+
+Allow owners to configure Saturday as a working day.
+
+### Scheduling Rules
+
+1. A new employee without assignments must be Available.
+2. New assignments must be placed after existing commitments by default.
+3. Assigning a new project must extend the employee's final busy-until date.
+4. Projects must follow their defined queue order.
+5. Changing queue order must recalculate future project dates.
+6. Changing remaining duration must update employee availability.
+7. Completed assignments must no longer consume future capacity.
+8. Employees must not be double-booked beyond their available working hours.
+9. Maintenance coverage must not automatically block full-time availability.
+10. Leave and non-working dates must be excluded from work schedules.
+11. Maintenance expiry must use calendar dates.
+12. A project's committed client deadline must remain separate from its calculated completion forecast.
+
+Show both:
+
+- Current project completion date
+- Final busy-until date after all assigned projects
+
+These are different values and must not be confused.
+
+### Example
+
+A developer has:
+
+- Current project: 40 remaining hours
+- Queued project 1: 80 hours
+- Queued project 2: 40 hours
+
+Total remaining workload: 160 hours.
+
+At eight working hours per day, the developer has 20 working days of assigned workload, assuming no leave or other reservations.
+
+Calculate the exact expected availability using the working calendar.
+
+If another 40-hour project is assigned, increase the total workload to 200 hours and recalculate the final busy-until date.
+
+### Overdue Assignments
+
+Do not automatically mark design, development, or QA assignments as completed when their estimated finish date arrives.
+
+If a project remains incomplete after its expected completion date:
+
+- Mark it as overdue.
+- Request an updated remaining duration.
+- Flag subsequent forecasts as potentially affected.
+- Allow management to revise the schedule.
+
+Only maintenance expiry may automatically trigger project completion according to the defined maintenance rules.
+
+## 17. Project Priority Management
+
+Provide four priority levels:
+
+- Urgent
+- High
+- Medium
+- Low
+
+Allow owners to change project priority from any relevant page.
+
+Priority labels and actual queue position must be separate.
+
+For example, an owner may manually place a medium-priority project ahead of a high-priority project.
+
+The system must respect the owner's chosen queue order.
+
+Provide an optional Sort by Priority action.
+
+Do not silently rearrange existing queues whenever a priority label changes.
+
+When an owner explicitly changes queue order, automatically update all affected scheduled dates.
+
+Do not automatically interrupt ongoing work unless the owner confirms that the current project should be paused.
+
+## 18. Project Details Page
+
+Create a simple project details page or slide-over panel.
+
+Display:
+
+- Project name
+- Client name
+- Description
+- Locked date
+- Committed delivery date
+- Current lifecycle stage
+- Project priority
+- Assigned employees
+- Original estimated duration
+- Current remaining duration
+- Expected delivery date
+- Maintenance duration
+- Maintenance start date
+- Maintenance end date
+- External project management link
+- Notes
+
+### Project Lifecycle History
+
+Show a simple visual lifecycle:
+
+Locked → Designing → Development → QA → Maintenance → Completed
+
+Each stage should display:
+
+- Status
+- Assigned employee names
+- Estimated duration
+- Actual start date
+- Expected completion date
+- Actual completion date
+
+Keep historical assignments visible even when the project moves to a different stage.
+
+Allow owners to manually update progress or remaining duration without requiring detailed task tracking.
+
+## 19. Completed Projects
+
+Create a dedicated Completed Projects page.
+
+A project should appear here once its maintenance period has ended or management explicitly completes the project.
+
+Display:
+
+- Project name
+- Client name
+- Assigned designers
+- Assigned developers
+- Assigned QA employees
+- Project locked date
+- Design completion date
+- Development completion date
+- Delivery date
+- Maintenance start date
+- Maintenance end date
+- Final completion date
+
+Allow filtering by:
+
+- Employee
+- Client
+- Completion month
+- Completion year
+
+Allow owners to view historical project details and reopen a project if required.
+
+Completed projects must not occupy employee capacity.
+
+Do not permanently delete project history.
+
+## 20. Drag & Drop Planner
+
+Place this module near the bottom of the navigation under Planning Tools.
+
+This must be an optional visual planning interface rather than the only way to manage projects.
+
+### Project Stage Board
+
+Create a Kanban-style board with columns:
+
+- Locked / Unassigned
+- Designing
+- Development
+- QA & Testing
+- Maintenance
+- Completed
+
+Display project cards containing:
+
+- Project name
+- Assigned employee names
+- Priority
+- Remaining duration
+- Expected completion date
+
+Allow projects to be dragged between stages.
+
+When dragging a project to another stage, show a confirmation dialog and the relevant employee selection interface.
+
+If a project is dragged into Development, display all developers and their availability.
+
+If a project is dragged into Designing, display all designers.
+
+If a project is dragged into QA, display all QA employees.
+
+If a project is dragged into Maintenance, display the Start Maintenance form.
+
+### Resource Queue Board
+
+Create another visual board grouped by actual employee names.
+
+Each employee column should display:
+
+- Employee name
+- Current active assignments
+- Queued projects
+- Final busy-until date
+
+Provide an Unassigned Projects column.
+
+Allow owners to:
+
+- Drag unassigned projects into employee queues.
+- Reorder projects within employee queues.
+- Move assignments between compatible employees.
+- Change project priorities through queue ordering.
+- Move projects back to unassigned queues.
+
+Automatically recalculate affected dates after each confirmed change.
+
+Show a simple before-and-after summary when changes affect existing deadlines.
+
+Prevent accidental changes to completed or ongoing assignments without confirmation.
+
+All changes must remain synchronized with the normal operational pages.
+
+## 21. Timeline Calendar
+
+Place this module after Drag & Drop Planner.
+
+Create a clean visual resource timeline.
+
+The vertical axis should display actual employee names.
+
+The horizontal axis should display dates.
+
+Group employees under:
+
+- Designers
+- Developers
+- QA Team
+
+Do not display generic employee numbers or technical developer categories.
+
+Show assigned projects as horizontal colored blocks.
+
+Each block should represent the scheduled duration of an assignment.
+
+Each block must show:
+
+- Project name
+- Start date
+- Expected completion date
+- Priority
+- Stage
+
+Provide:
+
+- Weekly view
+- Monthly view
+- Three-month view
+- Today button
+- Previous and next period navigation
+- Department filtering
+- Employee filtering
+- Project filtering
+
+Display weekends and non-working days using subtle shading.
+
+Show available time as empty or lightly shaded calendar space.
+
+Show maintenance coverage using a separate lighter visual indicator.
+
+Actual reserved maintenance work should appear as a workload block.
+
+Allow clicking a project block to edit its assignment.
+
+Support drag-to-reschedule and resize-to-change-duration interactions with confirmation.
+
+All timeline changes must update individual employee queues, project schedules, and dashboard forecasts.
+
+## 22. Capacity & Forecasting
+
+Place this module after Timeline Calendar.
+
+Keep it lightweight and management-focused.
+
+Do not build a complex analytics platform.
+
+Display:
+
+- Total employees
+- Available employees
+- Busy employees
+- Employees becoming free this week
+- Employees becoming free next week
+- Employees becoming free next month
+- Total queued projects
+- Total remaining workload
+
+### Resource Availability Table
+
+Display:
+
+- Employee name
+- Department
+- Current projects
+- Number of queued projects
+- Current assignment completion
+- Final busy-until date
+- Remaining workload
+- Availability status
+
+### Future Availability
+
+Allow management to select a future date.
+
+Show which employees are expected to:
+
+- Be available
+- Be busy
+- Become available soon
+- Have queued commitments
+
+### Department Capacity
+
+Provide simple capacity summaries for:
+
+- Designing
+- Development
+- QA
+
+Display:
+
+- Total employees
+- Available employees
+- Busy employees
+- Queued projects
+- Earliest expected resource availability
+
+### Workload Visualization
+
+Provide a simple workload bar or heatmap.
+
+Show occupied and available capacity without excessive charts or technical metrics.
+
+### Assignment Preview
+
+When considering a new assignment, show:
+
+- Expected project start date
+- Expected project completion date
+- Existing employee busy-until date
+- Updated busy-until date
+
+The preview must not change actual schedules until the owner confirms the assignment.
+
+Do not add a separate advanced scenario simulation system unless explicitly requested later.
+
+## 23. Dummy Employee Data
+
+Prepopulate the application with realistic demonstration employees.
+
+### Designers
+
+- Rafi
+- Sara
+- Hamza
+
+### Developers
+
+- Zaid
+- Nishad
+- Hashim
+- Ahsan Noman
+- Ahmed
+- Rustam
+
+### QA Team
+
+- Hammad
+- Ali
+
+All names must be editable.
+
+Allow owners to add or remove employees and change their working hours.
+
+Distribute workloads realistically.
+
+For example:
+
+- Rafi has one active design project and four queued projects.
+- Sara has one active project and one queued project.
+- Hamza is available.
+- Zaid has one active development project and three queued projects.
+- Nishad has one active project and two queued projects.
+- Hashim has one active project and one queued project.
+- Ahsan Noman is available.
+- Ahmed has two projects with parallel workload allocations.
+- Rustam is available.
+- Hammad has active and queued QA projects.
+- Ali is available.
+
+All names and allocations are demonstration data and must be editable or removable.
+
+## 24. Dummy Project Data
+
+Create approximately 25 realistic demonstration projects.
+
+Use projects such as:
+
+1. Ranked Arena
+2. XaviBoost
+3. ReviewDock
+4. ECOMPEE
+5. AI Invoice Platform
+6. AI Receptionist
+7. CRM Dashboard
+8. Website Redesign
+9. E-Commerce Platform
+10. Customer Portal
+11. Booking Application
+12. Business Analytics Dashboard
+13. Inventory Management System
+14. Learning Management System
+15. Real Estate Marketplace
+16. Mobile Loyalty Application
+17. AI Document Processing
+18. Healthcare Portal
+19. Recruitment Platform
+20. Logistics Management System
+21. Restaurant Management System
+22. Field Service Platform
+23. Enterprise Admin Portal
+24. Financial Reporting System
+25. Customer Support AI Agent
+
+Distribute projects across:
+
+- Locked and unassigned
+- Designing
+- Development
+- QA & Testing
+- Maintenance
+- Completed
+
+Include realistic demonstration scenarios:
+
+- A project waiting for designer assignment
+- A project waiting for developer assignment
+- A project waiting for QA assignment
+- A designer with several queued projects
+- A developer with several queued projects
+- A completely available employee
+- A developer with multiple parallel active projects
+- A project assigned to two developers
+- Projects completing today
+- Projects completing tomorrow
+- Projects completing next week
+- An overdue project
+- A high-priority project
+- A project entering maintenance
+- A project with maintenance expiring soon
+- A project with one month of maintenance remaining
+- A project with extended maintenance
+- A completed project
+
+Generate project dates relative to the current date when demo data is initialized.
+
+Do not use fixed historical dates that make the application unusable in the future.
+
+Clearly identify the initial records as demonstration data.
+
+Provide Reset Demo Data and Clear All Demo Data actions with confirmation.
+
+## 25. UI/UX Design Requirements
+
+Build a premium but simple SaaS-style interface.
+
+The design should feel like a lightweight internal company operations tool.
+
+Use:
+
+- Clean white or neutral backgrounds
+- Professional typography
+- Compact cards
+- Subtle borders
+- Consistent spacing
+- Clear tables
+- Simple status indicators
+- Minimal sidebar
+- Employee avatars or initials
+- Slide-over detail panels
+- Simple assignment dialogs
+- Easily accessible action buttons
+
+Use consistent stage colors:
+
+- Locked: Gray
+- Designing: Purple
+- Development: Blue
+- QA: Amber
+- Maintenance: Teal
+- Completed: Green
+
+Use green for Available employees.
+
+Use blue or amber for Busy employees.
+
+Use red only for overdue projects, scheduling conflicts, and important warnings.
+
+Do not use excessive gradients, large decorative cards, unnecessary charts, oversized headings, or complex visual effects.
+
+Prioritize information density and readability.
+
+Employee cards must primarily show names rather than technical roles.
+
+The application must be desktop-first because the owners will primarily use it on desktop and laptop computers.
+
+Make it responsive for tablets and mobile devices.
+
+Support light and dark mode if it can be implemented without introducing unnecessary complexity.
+
+## 26. Data Persistence and Shared State
+
+All pages must use the same centralized project, employee, assignment, and scheduling data.
+
+Do not create separate independent datasets for different modules.
+
+For example:
+
+When Rafi receives a new project:
+
+- The designing queue must update.
+- Rafi's personal queue must update.
+- Rafi's busy-until date must update.
+- The dashboard must update.
+- The Overall Project Queue must update.
+- The Timeline Calendar must update.
+- The Capacity & Forecasting page must update.
+
+Use persistent local storage for the initial functional demonstration if a shared backend is not available.
+
+All changes must survive browser refreshes.
+
+Structure the application so a shared database and secure owner authentication can be added later.
+
+If a shared backend is implemented, ensure that multiple owners can access the same synchronized data securely.
+
+Do not present browser-local storage as a shared multi-user database.
+
+## 27. Technical Requirements
+
+Use a modern and maintainable frontend architecture.
+
+Preferred technology stack:
+
+- React
+- TypeScript
+- Tailwind CSS
+- Lucide icons
+- dnd-kit for drag-and-drop
+- date-fns or equivalent for date calculations
+- Lightweight charting library where required
+
+Implement the scheduling logic independently from UI components.
+
+Use structured entities for:
+
+- Employees
+- Projects
+- Project stages
+- Employee assignments
+- Employee queues
+- Maintenance records
+- Working calendars
+- Application settings
+
+Use stable unique IDs for projects and employees.
+
+Implement reusable components.
+
+Do not require external AI APIs for scheduling calculations.
+
+All scheduling and availability calculations should use deterministic application logic.
+
+Avoid unnecessary dependencies.
+
+Provide basic JSON data import and export for backup purposes.
+
+## 28. Settings
+
+Create a simple Settings page containing:
+
+- Company name
+- Company logo
+- Default daily working hours
+- Default working days
+- Company timezone
+- Company holidays
+- Default maintenance duration
+- Maintenance expiry reminder thresholds
+- Theme preferences
+- Export data
+- Import data
+- Reset demonstration data
+- Clear demonstration data
+
+Use Asia/Karachi as the default timezone.
+
+Make all scheduling defaults configurable.
+
+## 29. Functional Acceptance Criteria
+
+Before considering the application complete, verify all the following scenarios.
+
+### Test 1: Add Employee
+
+Add a new designer through Team Management.
+
+The designer must immediately appear in the Designing module and assignment selection list with Available status.
+
+### Test 2: Assign to a Busy Designer
+
+Assign a new design project to Rafi while Rafi already has five assigned projects.
+
+The new project must appear in Rafi's personal queue and extend the final busy-until date.
+
+### Test 3: Assign to a Free Developer
+
+Assign a project to an available developer.
+
+The assignment should start at the earliest eligible working time and update availability.
+
+### Test 4: Assign to a Busy Developer
+
+Assign another project to a developer who is already occupied for one month.
+
+The new project must be scheduled after existing commitments and extend the developer's busy-until date.
+
+### Test 5: Change Queue Priority
+
+Move a queued project ahead of another queued project.
+
+All affected future dates must update automatically.
+
+### Test 6: Design Completion
+
+Complete a design assignment and move the project to Development.
+
+The design history must remain visible, and the project must appear in the development assignment workflow.
+
+### Test 7: Multiple Developers
+
+Assign two developers to one project.
+
+Both employees must show the assignment without duplicating the entire project's workload.
+
+### Test 8: Parallel Projects
+
+Assign two active projects to one developer with separate daily workload allocations.
+
+Expected completion dates must reflect the allocated hours and available capacity.
+
+### Test 9: QA Assignment
+
+Move a completed development project to QA and assign a QA employee.
+
+The QA employee's personal queue must update.
+
+### Test 10: Maintenance Start
+
+Move a completed project into Maintenance on 30 November with a one-calendar-month commitment.
+
+The maintenance start date should be 30 November and the maintenance end date should be 30 December.
+
+The assigned developer must remain visible.
+
+### Test 11: Maintenance Capacity
+
+Assign a developer a maintenance responsibility without entering reserved work hours.
+
+The developer must not become fully occupied for the entire maintenance period.
+
+Then enter four maintenance hours per week and verify that only the corresponding reserved capacity is deducted.
+
+### Test 12: Maintenance Expiry
+
+Advance the test date beyond the maintenance expiry.
+
+Verify that the project becomes Completed unless maintenance has been extended or placed on hold.
+
+### Test 13: Overall Queue
+
+Verify that all scheduled projects appear chronologically in the Overall Project Queue with assigned employee names.
+
+Changing an individual assignment must automatically update the relevant chronological schedule.
+
+### Test 14: Drag & Drop
+
+Move a project between employees using the Drag & Drop Planner.
+
+The employee queues, project dates, and dashboard must update.
+
+### Test 15: Timeline Calendar
+
+Verify that the actual employee names appear in the timeline and assignments are displayed as correctly scheduled project blocks.
+
+### Test 16: Data Persistence
+
+Refresh the browser.
+
+All employee additions, project assignments, queue changes, maintenance periods, and project schedules must remain saved.
+
+## 30. Final Implementation Instructions
+
+Build the complete functional application, not a static prototype.
+
+Start with the Executive Dashboard and the operational project modules.
+
+The most important modules are:
+
+- Designing
+- Development
+- QA & Testing
+- Maintenance
+- Individual Employee Queues
+- Overall Project Queue
+- Team Management
+
+Implement simple project assignment and automatic availability calculations before advanced visual planning features.
+
+Keep Drag & Drop Planner, Timeline Calendar, and Capacity & Forecasting as secondary planning modules near the bottom of the navigation.
+
+Every button, form, filter, assignment dialog, and project status action must work.
+
+Use realistic dummy data so the owners can immediately test the application without manually entering every project and employee.
+
+Do not add:
+
+- Detailed task management
+- Subtasks
+- Sprint planning
+- Employee productivity tracking
+- Employee attendance tracking
+- Payroll
+- Invoicing
+- Client portals
+- Chat systems
+- Technical skill matrices
+- Separate frontend and backend development management
+- Complex analytics
+- Unnecessary project management features
+
+The final application should allow the owners of Xavinex to understand the company's entire operational schedule within a few seconds.
+
+Keep the interface simple, the workflow seamless, and the scheduling logic reliable.
