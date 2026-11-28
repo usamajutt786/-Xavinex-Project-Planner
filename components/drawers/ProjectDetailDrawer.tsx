@@ -25,6 +25,7 @@ import {
   formatShortDate,
 } from '../../lib/theme-helpers';
 import type { LifecycleStage, OperationalStage, PriorityLevel } from '../../lib/types';
+import ProjectActivityHistory from './ProjectActivityHistory';
 import { getProjectStageNav } from '../layout/ProjectWorkflow';
 
 export default function ProjectDetailDrawer() {
@@ -39,6 +40,8 @@ export default function ProjectDetailDrawer() {
     pauseProject,
     resumeProject,
     archiveProject,
+    deleteProject,
+    saving,
     reopenProject,
     transitionProjectStage,
     updateAssignment,
@@ -388,7 +391,20 @@ export default function ProjectDetailDrawer() {
                 <span>Confirm Archive</span>
               </button>
             )}
+            {project.overallStatus === 'archived' && (
+              <button type="button" disabled={saving}
+                className="h-8 rounded-lg border border-red-200 px-3 text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950"
+                onClick={async () => {
+                  if (window.confirm('Permanently delete this archived project and its assignments?')) {
+                    if (await deleteProject(project.id)) closeProjectDrawer();
+                  }
+                }}>
+                Delete project
+              </button>
+            )}
           </div>
+
+          <ProjectActivityHistory key={project.id} projectId={project.id} />
 
           {/* Active Stage Assignments (Editable remaining hours) */}
           {forecast && forecast.currentStageAssignments.length > 0 && (

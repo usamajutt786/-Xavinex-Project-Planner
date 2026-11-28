@@ -5,8 +5,8 @@ import { Plus } from 'lucide-react';
 import { useOperations } from '../../context/OperationsContext';
 import { usePayroll } from '../../context/PayrollContext';
 import {
-  calculateSalary, createPeriod, decimal, isSalaryConfirmed, noSalaryExtras, payConfirmedSalary, positive, reviewSalary,
-  salaryBalance, sum, updatePeriodHours, type PayrollPeriod, type SalaryRow,
+  calculateSalary, decimal, isSalaryConfirmed, noSalaryExtras, positive,
+  salaryBalance, sum, type PayrollPeriod, type SalaryRow,
 } from '../../lib/payroll';
 import { panel, secondaryButton } from '../views/PlanningUI';
 import { Badge, control, Empty, Field, monthLabel, PayrollDialog, pkr, primary, table } from './PayrollUI';
@@ -21,7 +21,7 @@ const extraFields = [
 
 function SalaryEditor({ period, row, close }: { period: PayrollPeriod; row: SalaryRow; close: () => void }) {
   const { payroll, change } = usePayroll();
-  const { todayIso, pushToast } = useOperations();
+  const { pushToast } = useOperations();
   const { regular, overtime } = row;
   const [actual, setActual] = useState(String(regular));
   const [extraHours, setExtraHours] = useState(String(overtime));
@@ -48,7 +48,7 @@ function SalaryEditor({ period, row, close }: { period: PayrollPeriod; row: Sala
     setSaving(true);
     try {
       const input = values();
-      if (await change('Confirmed salary', row.name + ' · ' + period.month, (data) => reviewSalary(data, period.month, row, input, todayIso))) close();
+      if (await change('Confirmed salary', row.name + ' · ' + period.month, { type: 'review', month: period.month, original: row, regular: input.regular, overtime: input.overtime, extras: input.extras })) close();
     } catch (error) {
       pushToast({ type: 'error', title: (error as Error).message });
     } finally {
@@ -93,7 +93,7 @@ function SalaryEditor({ period, row, close }: { period: PayrollPeriod; row: Sala
 }
 
 export default function MonthlySalaries({ month, selectMonth }: { month: string; selectMonth: (month: string) => void }) {
-  const { state, todayIso, pushToast } = useOperations();
+  const { state, pushToast } = useOperations();
   const { payroll, change } = usePayroll();
   const [modal, setModal] = useState<{ type: 'edit' | 'pay'; row: SalaryRow; amount: number }>();
   const [hoursDialog, setHoursDialog] = useState(false);
@@ -117,7 +117,7 @@ export default function MonthlySalaries({ month, selectMonth }: { month: string;
     try {
       const hours = positive(String(new FormData(event.currentTarget).get('hours'))) / 100;
       const saved = await change(period ? 'Updated monthly expected hours' : 'Generated monthly payroll', month,
-        (data) => period ? updatePeriodHours(data, month, hours) : createPeriod(data, state, month, hours));
+        { type: period ? 'expectedHours' : 'generate', month, hours });
       if (saved) setHoursDialog(false);
     } catch (error) {
       pushToast({ type: 'error', title: (error as Error).message });
@@ -191,7 +191,6 @@ export default function MonthlySalaries({ month, selectMonth }: { month: string;
     </PayrollDialog>}
     {period && modal?.type === 'edit' && <SalaryEditor period={period} row={modal.row} close={() => setModal(undefined)} />}
     {modal?.type === 'pay' && <RecordPaymentDialog name={modal.row.name} month={month} amount={modal.amount} close={() => setModal(undefined)}
-      record={(method, date, id) => change('Recorded salary payment', modal.row.name + ' · ' + month, (data) =>
-        payConfirmedSalary(data, month, modal.row.id, modal.amount, method, id, todayIso, state, date))} />}
+      record={(method, date, id) => change('Recorded salary payment', modal.row.name + ' · ' + month, { type: 'salaryPayment', month, rowId: modal.row.id, amount: modal.amount, method, id, date })} />}
   </div>;
 }

@@ -75,9 +75,10 @@ const NAV_TITLES: Record<NavSection, { title: string; subtitle: string }> = {
 interface TopHeaderProps {
   mobileNavOpen: boolean;
   openMobileNav: () => void;
+  account: React.ReactNode;
 }
 
-export default function TopHeader({ mobileNavOpen, openMobileNav }: TopHeaderProps) {
+export default function TopHeader({ mobileNavOpen, openMobileNav, account }: TopHeaderProps) {
   const {
     state,
     schedule,
@@ -255,6 +256,7 @@ export default function TopHeader({ mobileNavOpen, openMobileNav }: TopHeaderPro
           <Plus className="w-3.5 h-3.5" />
           <span className="hidden sm:inline">Add Project</span>
         </button>
+        {account}
       </div>
     </header>
   );

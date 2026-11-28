@@ -130,6 +130,8 @@ export default function DragDropPlannerView() {
     transitionProjectStage,
     assignEmployee,
     moveAssignmentBetweenEmployees,
+    waitForSave,
+    saving,
   } = useOperations();
 
   const [boardTab, setBoardTab] = useState<'stages' | 'queues'>('stages');
@@ -195,7 +197,8 @@ export default function DragDropPlannerView() {
     [nonArchivedProjects, stageOpForCategory, schedule]
   );
 
-  const moveCard = (activeStr: string, overStr: string) => {
+  const moveCard = async (activeStr: string, overStr: string) => {
+    if (saving) return;
     // Tab 1: Project Stage Board
     if (activeStr.startsWith('stage_proj:') && overStr.startsWith('stage_col:')) {
       const projectId = activeStr.replace('stage_proj:', '');
@@ -213,7 +216,7 @@ export default function DragDropPlannerView() {
         targetStage === 'qa'
       ) {
         transitionProjectStage(projectId, targetStage);
-        openAssignModal({ projectId, stage: targetStage });
+        if (await waitForSave()) openAssignModal({ projectId, stage: targetStage });
         return;
       }
       setPendingStageConfirm({
@@ -365,7 +368,7 @@ export default function DragDropPlannerView() {
         onDragStart={({ active }) => setActiveCard(active.data.current?.card ?? null)}
         onDragEnd={({ active, over }) => {
           setActiveCard(null);
-          if (over) moveCard(String(active.id), String(over.id));
+          if (over) void moveCard(String(active.id), String(over.id));
         }}
         onDragCancel={() => setActiveCard(null)}
       >
@@ -469,12 +472,13 @@ export default function DragDropPlannerView() {
                 Cancel
               </button>
               <button
-                onClick={() => {
+                disabled={saving}
+                onClick={async () => {
                   transitionProjectStage(
                     pendingStageConfirm.projectId,
                     pendingStageConfirm.targetStage
                   );
-                  setPendingStageConfirm(null);
+                  if (await waitForSave()) setPendingStageConfirm(null);
                 }}
                 className="h-8 px-3.5 rounded-lg action-primary font-medium"
               >
@@ -558,7 +562,8 @@ export default function DragDropPlannerView() {
                 Cancel
               </button>
               <button
-                onClick={() => {
+                disabled={saving}
+                onClick={async () => {
                   if (
                     pendingQueueConfirm.kind === 'assign_unassigned' &&
                     pendingQueueConfirm.targetEmployeeId
@@ -587,7 +592,7 @@ export default function DragDropPlannerView() {
                       null
                     );
                   }
-                  setPendingQueueConfirm(null);
+                  if (await waitForSave()) setPendingQueueConfirm(null);
                 }}
                 className="h-8 px-3.5 rounded-lg action-primary font-medium flex items-center gap-1"
               >

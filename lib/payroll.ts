@@ -509,17 +509,31 @@ export function updatePeriodHours(data: PayrollData, month: string, expected: nu
   return { ...data, periods: { ...data.periods, [month]: { ...period, expectedOverride: expected, rows } } };
 }
 
-export function addOutsourcedPayable(data: PayrollData, operations: OperationsState,
-  input: Pick<OutsourcedPayable, 'id' | 'employeeId' | 'projectId' | 'amount' | 'notes'>, today: string) {
-  const records = data.outsourcedPayables ?? [];
-  if (records.some((record) => record.id === input.id)) return data;
+type PayableInput = Pick<OutsourcedPayable, 'id' | 'employeeId' | 'projectId' | 'amount' | 'notes'>;
+
+function makeOutsourcedPayable(operations: OperationsState, input: PayableInput, createdDate: string): OutsourcedPayable {
   const employee = operations.employees.find((item) => item.id === input.employeeId && item.employmentType === 'outsourced');
   const project = operations.projects.find((item) => item.id === input.projectId);
   if (!employee || !project) throw new Error('Choose an outsourced team member and a project.');
   if (!Number.isSafeInteger(input.amount) || input.amount <= 0) throw new Error('Enter a positive amount.');
-  return { ...data, outsourcedPayables: [...records, {
-    ...input, name: employee.name, role: employeeRole(employee), project: project.name, createdDate: today,
-  }] };
+  return { ...input, name: employee.name, role: employeeRole(employee), project: project.name, createdDate };
+}
+
+export function addOutsourcedPayable(data: PayrollData, operations: OperationsState, input: PayableInput, today: string) {
+  const records = data.outsourcedPayables ?? [];
+  if (records.some((record) => record.id === input.id)) return data;
+  return { ...data, outsourcedPayables: [...records, makeOutsourcedPayable(operations, input, today)] };
+}
+
+export function changeOutsourcedPayable(data: PayrollData, operations: OperationsState, id: string, input?: PayableInput) {
+  const records = data.outsourcedPayables ?? [];
+  const current = records.find((item) => item.id === id);
+  if (!current) throw new Error('This outsourced payment record is unavailable.');
+  if (data.payments.some((item) => item.outsourcedPaymentId === id)) throw new Error('Paid records are locked in the payment ledger.');
+  const updated = input && makeOutsourcedPayable(operations, input, current.createdDate);
+  return { ...data, outsourcedPayables: updated
+    ? records.map((item) => item.id === id ? updated : item)
+    : records.filter((item) => item.id !== id) };
 }
 
 export function payOutsourcedPayable(data: PayrollData, id: string, transactionId: string,

@@ -18,6 +18,9 @@ export default function CreateProjectModal() {
     createModalInitialStage,
     closeCreateModal,
     createProject,
+    waitForSave,
+    saving,
+    isHydrated,
   } = useOperations();
 
   const [name, setName] = useState('');
@@ -105,8 +108,9 @@ export default function CreateProjectModal() {
     );
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving || !isHydrated) return;
     if (!name.trim() || !clientName.trim()) {
       setError('Project name and client name are required.');
       return;
@@ -151,7 +155,7 @@ export default function CreateProjectModal() {
       externalLink,
       notes,
     });
-    closeCreateModal();
+    if (await waitForSave()) closeCreateModal();
   };
 
   return (
@@ -550,6 +554,7 @@ export default function CreateProjectModal() {
             </button>
             <button
               type="submit"
+              disabled={saving || !isHydrated}
               className="h-9 px-4 rounded-lg action-primary font-medium flex items-center gap-1.5"
             >
               <Plus className="w-3.5 h-3.5" />

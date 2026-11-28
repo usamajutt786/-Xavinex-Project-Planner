@@ -27,7 +27,7 @@ export default function LoanManagement() {
         amount: positive(value('amount')), monthly: positive(value('monthly')), notes: value('notes'),
       };
       if (!isoDate(loan.date) || loan.date > todayIso || loan.monthly > loan.amount) throw new Error('Check the issue date and monthly deduction.');
-      if (await change(`Issued employee ${loan.kind.toLowerCase()}`, employee.name, (data) => ({ ...data, loans: [...data.loans, loan] }))) setShowForm(false);
+      if (await change(`Issued employee ${loan.kind.toLowerCase()}`, employee.name, { type: 'createLoan', loan })) setShowForm(false);
     } catch (error) {
       pushToast({ type: 'error', title: (error as Error).message });
     }
@@ -50,7 +50,7 @@ export default function LoanManagement() {
           <td className="font-bold">{loan.name}<span className="block font-normal text-slate-500">{loan.kind}{loan.notes && ' · ' + loan.notes}</span></td>
           <td>{loan.date}</td><td>{pkr(loan.amount)}</td><td>{pkr(balance.recovered)}</td><td>{pkr(balance.remaining)}</td>
           <td><InlineNumber label={`Monthly deduction for ${loan.name}`} value={loan.monthly} moneyValue min={.01} max={loan.amount / 100}
-            onCommit={(monthly) => change('Adjusted monthly repayment amount', loan.name, (data) => ({ ...data, loans: data.loans.map((item) => item.id === loan.id ? { ...item, monthly } : item) }))} /></td>
+            onCommit={(monthly) => change('Adjusted monthly repayment amount', loan.name, { type: 'editLoan', id: loan.id, monthly })} /></td>
           <td><Badge status={balance.remaining ? 'Outstanding' : 'Repaid'} /></td>
           <td>{balance.applied.length ? <details><summary className="cursor-pointer font-bold">{balance.applied.length} entries</summary>
             {balance.applied.map((entry) => <p key={entry.month} className="whitespace-nowrap">{monthLabel(entry.month)} · {pkr(entry.amount)} · {entry.recovered ? 'Recovered' : entry.reserved ? 'Reserved' : 'Draft'}</p>)}

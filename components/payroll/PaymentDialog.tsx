@@ -3,7 +3,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { useOperations } from '../../context/OperationsContext';
 import { usePayroll } from '../../context/PayrollContext';
-import { positive, recordPayment, type Payment } from '../../lib/payroll';
+import { positive, type Payment } from '../../lib/payroll';
 import { control, Field, PayrollDialog, pkr, primary } from './PayrollUI';
 
 export interface PaymentTarget {
@@ -20,7 +20,7 @@ export interface PaymentTarget {
 }
 
 export default function PaymentDialog({ target, close }: { target: PaymentTarget; close: () => void }) {
-  const { todayIso, state, pushToast } = useOperations();
+  const { todayIso, pushToast } = useOperations();
   const { payroll, change } = usePayroll();
   const id = useRef(crypto.randomUUID());
   const submitting = useRef(false);
@@ -56,7 +56,7 @@ export default function PaymentDialog({ target, close }: { target: PaymentTarget
         amount: positive(amount), date: value('date'), method: value('method'), reference: value('reference'),
         transaction: value('transaction'), notes: value('notes'), proof: attachment,
       };
-      if (await change('Confirmed payment', `${target.name} · ${pkr(payment.amount)} · ${payment.date}`, (data) => recordPayment(data, payment, state, todayIso))) {
+      if (await change('Confirmed payment', `${target.name} · ${pkr(payment.amount)} · ${payment.date}`, { type: 'payment', payment })) {
         pushToast({ type: 'success', title: 'Payment recorded in the ledger' });
         close();
       }

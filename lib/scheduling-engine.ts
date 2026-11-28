@@ -197,7 +197,7 @@ export function applyAutomaticMaintenanceExpirations(
     if (rec.status === 'completed') return rec;
 
     const project = updatedProjects.find((p) => p.id === rec.projectId);
-    if (!project || project.currentStage !== 'maintenance') {
+    if (!project || project.currentStage !== 'maintenance' || project.overallStatus === 'archived') {
       return rec;
     }
 

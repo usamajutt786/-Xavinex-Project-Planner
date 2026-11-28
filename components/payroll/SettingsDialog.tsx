@@ -34,7 +34,7 @@ export default function SettingsDialog({ close }: { close: () => void }) {
       if (!days.length || !next.methods.length || !next.categories.length || !next.deductionCategories.length
         || next.dailyHours > 24 || next.overtimeMultiplier > 10 || next.manualHours > 1000
         || !Number.isInteger(next.payDay) || next.payDay < 1 || next.payDay > 31) throw new Error('Check the payroll defaults and supply at least one option in each list.');
-      if (await change('Updated payroll settings', 'Company payroll', (data) => ({ ...data, settings: next }))) close();
+      if (await change('Updated payroll settings', 'Company payroll', { type: 'settings', settings: next })) close();
     } catch (error) {
       pushToast({ type: 'error', title: (error as Error).message });
     } finally {

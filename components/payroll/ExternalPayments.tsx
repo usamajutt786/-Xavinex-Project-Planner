@@ -4,17 +4,18 @@ import { useRef, useState, type FormEvent } from 'react';
 import { Plus } from 'lucide-react';
 import { useOperations } from '../../context/OperationsContext';
 import { usePayroll } from '../../context/PayrollContext';
-import { addOutsourcedPayable, payOutsourcedPayable, payrollId, positive, sum, type OutsourcedPayable } from '../../lib/payroll';
+import { payrollId, positive, sum, type OutsourcedPayable } from '../../lib/payroll';
 import { outsourcedPaymentRows } from '../../lib/payroll-insights';
-import { panel } from '../views/PlanningUI';
+import { panel, secondaryButton } from '../views/PlanningUI';
 import { Badge, control, Empty, Field, monthLabel, PayrollDialog, pkr, primary, table } from './PayrollUI';
 import RecordPaymentDialog from './RecordPaymentDialog';
 import PayrollMonthPicker from './PayrollMonthPicker';
 
 export default function ExternalPayments({ month, selectMonth }: { month: string; selectMonth: (month: string) => void }) {
-  const { state, todayIso } = useOperations();
+  const { todayIso, saving } = useOperations();
   const { payroll, change, assignmentLink, clearAssignmentLink } = usePayroll();
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<OutsourcedPayable>();
   const [paying, setPaying] = useState<OutsourcedPayable>();
   const rows = outsourcedPaymentRows(payroll);
   const entries = rows.filter((row) => row.month === month).reverse()
@@ -24,7 +25,20 @@ export default function ExternalPayments({ month, selectMonth }: { month: string
 
   function closeAdd() {
     setOpen(false);
+    setEditing(undefined);
     clearAssignmentLink();
+  }
+
+  function payableActions(payable: OutsourcedPayable) {
+    return <div className="flex flex-wrap gap-1.5">
+      <button type="button" className={primary} disabled={saving} onClick={() => setPaying(payable)}>Record Payment</button>
+      <button type="button" className={secondaryButton} disabled={saving} onClick={() => setEditing(payable)}>Edit</button>
+      <button type="button" className={secondaryButton} disabled={saving} onClick={() => {
+        if (window.confirm('Delete this unpaid outsourced payment record?')) {
+          void change('Deleted unpaid outsourced record', payable.name, { type: 'removePayable', payableId: payable.id });
+        }
+      }}>Delete</button>
+    </div>;
   }
 
   return <div className="space-y-4">
@@ -53,7 +67,7 @@ export default function ExternalPayments({ month, selectMonth }: { month: string
         <p className="text-sm font-bold">{pkr(item.amount)}</p>
         {item.notes && <p className="text-xs text-slate-500">{item.notes}</p>}
         {item.date && <p className="text-xs text-slate-500">{item.method} ? {item.date}</p>}
-        {!item.date && item.payable && <button type="button" className={primary} onClick={() => setPaying(item.payable)}>Record Payment</button>}
+        {!item.date && item.payable && payableActions(item.payable)}
       </li>)}</ul>
       <div className="hidden overflow-x-auto lg:block"><table className={table}>
       <thead><tr>{['Team Member Name', 'Project Name', 'Payment Amount', 'Payment Status', 'Payment Method', 'Payment Date', 'Actions'].map((label) =>
@@ -66,24 +80,23 @@ export default function ExternalPayments({ month, selectMonth }: { month: string
           <td className="whitespace-nowrap font-bold">{pkr(item.amount)}</td>
           <td><Badge status={item.date ? 'Paid' : 'Unpaid'} /></td>
           <td>{item.method || '—'}</td><td className="whitespace-nowrap">{item.date || '—'}</td>
-          <td>{!item.date && payable && <button type="button" className={primary + ' whitespace-nowrap'} onClick={() => setPaying(payable)}>Record Payment</button>}</td>
+          <td>{!item.date && payable && payableActions(payable)}</td>
         </tr>;
       })}</tbody>
     </table></div></> : <Empty>No outsourced payment records for {monthLabel(month)}.</Empty>}
     </section>
-    {(open || assignmentLink) && <AddOutsourcedPayment close={closeAdd} onSaved={() => { selectMonth(todayIso.slice(0, 7)); closeAdd(); }} />}
+    {(open || assignmentLink || editing) && <AddOutsourcedPayment existing={editing} close={closeAdd} onSaved={() => { if (!editing) selectMonth(todayIso.slice(0, 7)); closeAdd(); }} />}
     {paying && <RecordPaymentDialog name={paying.name} project={paying.project} amount={paying.amount} close={() => setPaying(undefined)}
       record={async (method, date, id) => {
-        const saved = await change('Recorded outsourced payment', paying.name + ' · ' + paying.project, (data) =>
-          payOutsourcedPayable(data, paying.id, id, method, date, todayIso, state));
+        const saved = await change('Recorded outsourced payment', paying.name + ' · ' + paying.project, { type: 'payPayable', payableId: paying.id, method, date, id });
         if (saved) selectMonth(date.slice(0, 7));
         return saved;
       }} />}
   </div>;
 }
 
-function AddOutsourcedPayment({ close, onSaved }: { close: () => void; onSaved: () => void }) {
-  const { state, todayIso, pushToast } = useOperations();
+function AddOutsourcedPayment({ close, onSaved, existing }: { close: () => void; onSaved: () => void; existing?: OutsourcedPayable }) {
+  const { state, pushToast } = useOperations();
   const { assignmentLink, change } = usePayroll();
   const team = state.employees.filter((employee) => employee.employmentType === 'outsourced');
   const projects = [...state.projects].sort((a, b) => a.name.localeCompare(b.name));
@@ -98,9 +111,9 @@ function AddOutsourcedPayment({ close, onSaved }: { close: () => void; onSaved: 
     const form = new FormData(event.currentTarget);
     const value = (key: string) => String(form.get(key) ?? '').trim();
     try {
-      const payment = { id, employeeId: value('employee'), projectId: value('project'), amount: positive(value('amount')), notes: value('notes') };
+      const payment = { id: existing?.id ?? id, employeeId: value('employee'), projectId: value('project'), amount: positive(value('amount')), notes: value('notes') };
       const name = team.find((employee) => employee.id === payment.employeeId)?.name ?? 'Outsourced team member';
-      if (await change('Added unpaid outsourced payment', name, (data) => addOutsourcedPayable(data, state, payment, todayIso))) onSaved();
+      if (await change(existing ? 'Updated outsourced payment' : 'Added unpaid outsourced payment', name, { type: existing ? 'editPayable' : 'createPayable', payment })) onSaved();
     } catch (error) {
       pushToast({ type: 'error', title: (error as Error).message });
     } finally {
@@ -108,18 +121,18 @@ function AddOutsourcedPayment({ close, onSaved }: { close: () => void; onSaved: 
       busy.current = false;
     }
   }
-  return <PayrollDialog title="Add Outsourced Payment" close={close}>
+  return <PayrollDialog title={existing ? 'Edit Outsourced Payment' : 'Add Outsourced Payment'} close={close}>
     <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
-      <Field label="Outsourced Team Member"><select autoFocus className={control} name="employee" defaultValue={assignmentLink?.employeeId ?? ''} required>
+      <Field label="Outsourced Team Member"><select autoFocus className={control} name="employee" defaultValue={existing?.employeeId ?? assignmentLink?.employeeId ?? ''} required>
         <option value="" disabled>Select a team member</option>
         {team.map((employee) => <option key={employee.id} value={employee.id}>{employee.name}</option>)}
       </select></Field>
-      <Field label="Related Project"><select className={control} name="project" defaultValue={assignmentLink?.projectId ?? ''} required>
+      <Field label="Related Project"><select className={control} name="project" defaultValue={existing?.projectId ?? assignmentLink?.projectId ?? ''} required>
         <option value="" disabled>Select a project</option>
         {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
       </select></Field>
-      <Field label="Payment Amount (PKR)"><input className={control} type="number" name="amount" min=".01" max="9999999999.99" step=".01" required /></Field>
-      <Field label="Notes (Optional)"><input className={control} name="notes" maxLength={300} /></Field>
+      <Field label="Payment Amount (PKR)"><input className={control} type="number" name="amount" defaultValue={existing ? existing.amount / 100 : undefined} min=".01" max="9999999999.99" step=".01" required /></Field>
+      <Field label="Notes (Optional)"><input className={control} name="notes" defaultValue={existing?.notes} maxLength={300} /></Field>
       <div className="flex justify-end sm:col-span-2"><button className={primary + ' disabled:opacity-50'} disabled={saving || !team.length || !projects.length}>Save Payment Record</button></div>
     </form>
     {(!team.length || !projects.length) && <p className="mt-3 text-xs text-slate-500">Add an outsourced team member and a project to create a payment record.</p>}

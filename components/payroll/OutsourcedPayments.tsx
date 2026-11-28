@@ -94,12 +94,7 @@ function AgreementEditor({ link, projectName, name, role, existing, close }: {
         ...link, projectName, name, role, id: existing?.id ?? crypto.randomUUID(), arrangement,
         amount: total, terms: value('terms'), notes: value('notes'), method: value('method'), installments,
       };
-      const saved = await change(existing ? 'Updated outsourced agreement' : 'Created outsourced agreement', `${name} · ${projectName}`, (data) => {
-        const current = data.agreements.find((item) => agreementKey(item) === agreementKey(link));
-        if (current && (!existing || JSON.stringify(current) !== JSON.stringify(existing))) throw new Error('This agreement changed. Reopen it to review the latest version.');
-        if (!scheduleLocked && current && data.payments.some((payment) => payment.agreementId === current.id)) throw new Error('This agreement has payments. Reopen it to review the latest version.');
-        return { ...data, agreements: existing ? data.agreements.map((item) => item.id === existing.id ? agreement : item) : [...data.agreements, agreement] };
-      });
+      const saved = await change(existing ? 'Updated outsourced agreement' : 'Created outsourced agreement', `${name} · ${projectName}`, { type: 'saveAgreement', agreement, original: existing });
       if (saved) close();
     } catch (error) {
       pushToast({ type: 'error', title: (error as Error).message });
@@ -195,9 +190,7 @@ export default function OutsourcedPayments({ month, onPayment }: { month: string
               <p className="text-slate-500">{dueDate ? 'Due ' + dueDate : 'Expected ' + item.expectedDate}</p>
               <div className="mt-2 flex flex-wrap gap-2">
                 {item.trigger === 'milestone' && !item.reachedDate && <button type="button" className={secondaryButton} onClick={() =>
-                  void change('Marked outsourced milestone reached', `${agreement.projectName} · ${item.name}`, (data) => ({ ...data, agreements: data.agreements.map((record) =>
-                    record.id !== agreement.id ? record : { ...record, installments: record.installments.map((part) =>
-                      part.id === item.id ? { ...part, reachedDate: part.reachedDate ?? todayIso } : part) }) }))}>Mark reached</button>}
+                  void change('Marked outsourced milestone reached', `${agreement.projectName} · ${item.name}`, { type: 'reachMilestone', agreementId: agreement.id, installmentId: item.id })}>Mark reached</button>}
                 {outstanding > 0 && <button type="button" className={primary} onClick={() => onPayment({
                   agreementId: agreement.id, installmentId: item.id, employeeId: agreement.employeeId, name: agreement.name,
                   role: agreement.role, project: agreement.projectName, period: dueDate?.slice(0, 7), remaining: outstanding, method: agreement.method,

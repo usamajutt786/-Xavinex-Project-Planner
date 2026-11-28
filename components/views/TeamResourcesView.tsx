@@ -98,6 +98,7 @@ export default function TeamResourcesView() {
     todayIso,
     openProjectDrawer,
     addEmployee,
+    waitForSave,
     updateEmployee,
     removeEmployee,
     openEmployeeDrawer,
@@ -107,7 +108,7 @@ export default function TeamResourcesView() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [initials, setInitials] = useState('');
-  const { payroll, ready, storageError, change } = usePayroll();
+  const { payroll, ready, storageError } = usePayroll();
   const [role, setRole] = useState('');
   const [extraRoles, setExtraRoles] = useState<EmployeeCategory[]>([]);
   const [basicSalary, setBasicSalary] = useState('');
@@ -191,18 +192,12 @@ export default function TeamResourcesView() {
     };
     setSaving(true);
     const id = editingId ?? payrollId();
-    const saved = await change('Updated basic salary', employee.name, (data) => {
-      const previous = data.compensation[id] ?? defaultCompensation();
-      const config = { ...previous, mode: employmentType === 'in_house' ? 'monthly' as const : 'project' as const,
-        monthlySalary: decimal(basicSalary || 0) };
-      return JSON.stringify(data.compensation[id]) === JSON.stringify(config) ? data
-        : { ...data, compensation: { ...data.compensation, [id]: config } };
-    });
-    if (saved) {
-      if (editingId) updateEmployee(id, employee);
-      else addEmployee({ ...employee, id });
-      setShowForm(false);
-    }
+    const previous = payroll.compensation[id] ?? defaultCompensation();
+    const config = { ...previous, mode: employmentType === 'in_house' ? 'monthly' as const : 'project' as const,
+      monthlySalary: decimal(basicSalary || 0) };
+    if (editingId) updateEmployee(id, employee, config);
+    else addEmployee({ ...employee, id }, config);
+    if (await waitForSave()) setShowForm(false);
     setSaving(false);
   };
 
@@ -278,14 +273,14 @@ export default function TeamResourcesView() {
                 required={employmentType === 'in_house'} value={basicSalary} onChange={(event) => setBasicSalary(event.target.value)} />
             </label>
             <label className="block space-y-1 font-medium">Role
-              <select className={field + ' w-full'} value={role} onChange={(event) => setRole(event.target.value)} required>
+              <select aria-label="Role" className={field + ' w-full'} value={role} onChange={(event) => setRole(event.target.value)} required>
                 <option value="" disabled>Select a role</option>
                 {employeeRoles.map((option) => <option key={option}>{option}</option>)}
                 {originalRole && !employeeRoles.includes(originalRole) && <option>{originalRole}</option>}
               </select>
             </label>
             <label className="block space-y-1 font-medium">Employment Type
-              <select className={field + ' w-full'} value={employmentType} onChange={(event) => setEmploymentType(event.target.value as EmploymentType)}>
+              <select aria-label="Employment Type" className={field + ' w-full'} value={employmentType} onChange={(event) => setEmploymentType(event.target.value as EmploymentType)}>
                 <option value="in_house">Xavinex Employee (In-House)</option>
                 <option value="outsourced">Outsourced Resource</option>
               </select>

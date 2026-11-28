@@ -24,14 +24,15 @@ import DragDropPlannerView from './views/DragDropPlannerView';
 import TimelineCalendar from './views/TimelineCalendar';
 import CapacityForecasting from './views/CapacityForecasting';
 import { PayrollProvider } from '../context/PayrollContext';
+import LogoutButton from './auth/LogoutButton';
 import SettingsView from './views/SettingsView';
 
 const PayrollView = dynamic(() => import('./views/PayrollView'), {
   loading: () => <p role="status" className="p-5 text-sm text-slate-500">Loading payroll...</p>,
 });
 
-function MainWorkspace() {
-  const { activeNav, isHydrated } = useOperations();
+function MainWorkspace({ name }: { name: string }) {
+  const { activeNav, isHydrated, loadError, reload, saving } = useOperations();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
   const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
@@ -45,10 +46,17 @@ function MainWorkspace() {
       <Sidebar mobileOpen={mobileNavOpen} closeMobile={closeMobileNav} />
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <TopHeader mobileNavOpen={mobileNavOpen} openMobileNav={() => setMobileNavOpen(true)} />
+        <TopHeader mobileNavOpen={mobileNavOpen} openMobileNav={() => setMobileNavOpen(true)}
+          account={<LogoutButton name={name} />} />
+        {saving && <p role="status" className="border-b border-blue-100 bg-blue-50 px-4 py-1.5 text-xs text-slate-700 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-100">Saving workspace…</p>}
 
         <main ref={mainRef} className="flex-1 overflow-y-auto p-3.5 sm:p-5 xl:p-7">
-          {!isHydrated ? (
+          {loadError ? (
+            <div role="alert" className="mx-auto max-w-xl rounded-xl border border-red-200 bg-white p-5 text-sm dark:border-red-900 dark:bg-slate-900">
+              <p>{loadError}</p>
+              <button type="button" onClick={() => void reload()} className="mt-3 font-bold text-brand-link dark:text-brand-light-blue">Retry</button>
+            </div>
+          ) : !isHydrated ? (
             <div aria-busy="true" aria-label="Loading workspace" className="space-y-4 motion-safe:animate-pulse max-w-[1440px] mx-auto">
               <div className="h-48 rounded-2xl bg-blue-50 dark:bg-blue-950" />
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -99,11 +107,11 @@ function MainWorkspace() {
   );
 }
 
-export default function OperationsShell() {
+export default function OperationsShell({ name }: { name: string }) {
   return (
     <MotionConfig reducedMotion="user">
       <OperationsProvider>
-        <PayrollProvider><MainWorkspace /></PayrollProvider>
+        <PayrollProvider><MainWorkspace name={name} /></PayrollProvider>
       </OperationsProvider>
     </MotionConfig>
   );

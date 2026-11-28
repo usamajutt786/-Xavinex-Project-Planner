@@ -16,6 +16,8 @@ export default function StartMaintenanceModal() {
     maintenanceModalProjectId,
     closeMaintenanceModal,
     startMaintenance,
+    waitForSave,
+    saving,
     pushToast,
   } = useOperations();
 
@@ -112,8 +114,9 @@ export default function StartMaintenanceModal() {
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     const hrs = Math.max(0, parseFloat(workloadHours) || 0);
     startMaintenance({
       projectId: project.id,
@@ -128,7 +131,7 @@ export default function StartMaintenanceModal() {
         workloadMode === 'total' && hrs > 0 ? hrs : undefined,
       notes,
     });
-    closeMaintenanceModal();
+    if (await waitForSave()) closeMaintenanceModal();
   };
 
   return (
@@ -331,6 +334,7 @@ export default function StartMaintenanceModal() {
               </button>
               <button
                 type="submit"
+                disabled={saving}
                 className="h-9 px-4 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-medium flex items-center gap-1.5 whitespace-nowrap"
               >
                 <Wrench className="w-3.5 h-3.5" />

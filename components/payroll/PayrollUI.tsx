@@ -55,6 +55,9 @@ export function Badge({ status }: { status: string }) {
 }
 
 export function PayrollDialog({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
+  const { toasts, saving } = useOperations();
+  const [existingToasts] = useState(() => new Set(toasts.map(({ id }) => id)));
+  const error = toasts.findLast((toast) => toast.type === 'error' && !existingToasts.has(toast.id));
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -69,7 +72,11 @@ export function PayrollDialog({ title, children, close }: { title: string; child
       <h2 id={titleId} className="font-display text-lg font-extrabold">{title}</h2>
       <button type="button" className={secondaryButton} aria-label="Close dialog" onClick={close}><X size={16} /></button>
     </header>
-    <div className="p-5">{children}</div>
+    <div className="p-5">
+      {saving && <p role="status" className="mb-3 rounded-lg bg-blue-50 px-3 py-2 text-xs text-slate-700 dark:bg-blue-950 dark:text-blue-100">Saving changes…</p>}
+      {error && <p role="alert" className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800 dark:bg-red-950 dark:text-red-200">{error.title}</p>}
+      {children}
+    </div>
   </dialog>;
 }
 

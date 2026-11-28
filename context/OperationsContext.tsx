@@ -8,7 +8,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
-  useReducer,
+  useRef,
   useState,
 } from 'react';
 import { addDays, format, parseISO } from 'date-fns';
@@ -16,18 +16,14 @@ import {
   applyAutomaticMaintenanceExpirations,
   calculateMaintenanceEndDate,
   computeFullSchedule,
-  getTodayIso,
   type ComputedScheduleData,
 } from '../lib/scheduling-engine';
-import {
-  loadPersistedState,
-  parseImportedState,
-  savePersistedState,
-} from '../lib/repository';
-import { createEmptyState } from '../lib/operations-state';
-import { demoReferences, type DemoReferences } from '../lib/demo-cleanup';
+import { parseImportedState } from '../lib/repository';
+import { emptyPayroll, type Compensation, type PayrollData } from '../lib/payroll';
+import type { WorkspaceInput } from '../lib/workspace-client';
+import { useWorkspace } from './useWorkspace';
 import { getInitials, PRIORITY_META, STAGE_META } from '../lib/theme-helpers';
-import { canReorderQueueItems, isQueuedWorkVisible, moveAssignmentToEmployee, normalizeEmployeeQueues } from '../lib/queue-order';
+import { canReorderQueueItems, isQueuedWorkVisible, moveAssignmentToEmployee } from '../lib/queue-order';
 import type {
   Assignment,
   AssignmentStatus,
@@ -58,6 +54,12 @@ interface OperationsContextValue {
   schedule: ComputedScheduleData;
   todayIso: string;
   isHydrated: boolean;
+  saving: boolean;
+  loadError: string;
+  reload: () => Promise<void>;
+  payroll: PayrollData;
+  submitWorkspace: (input: WorkspaceInput) => Promise<boolean>;
+  waitForSave: () => Promise<boolean>;
   activeNav: NavSection;
   setActiveNav: (nav: NavSection) => void;
   globalSearch: string;
@@ -182,8 +184,8 @@ interface OperationsContextValue {
     availabilityDate?: string;
     active: boolean;
     notes?: string;
-  }) => string;
-  updateEmployee: (employeeId: string, patch: Partial<Employee>) => void;
+  }, compensation?: Compensation) => string;
+  updateEmployee: (employeeId: string, patch: Partial<Employee>, compensation?: Compensation) => void;
   removeEmployee: (employeeId: string) => void;
   toggleLeaveDate: (employeeId: string, dateIso: string) => void;
 
@@ -216,26 +218,14 @@ interface OperationsContextValue {
   // Settings & Data
   updateSettings: (patch: Partial<CompanySettings>) => void;
   toggleTheme: () => void;
-  importJsonState: (rawJson: string) => boolean;
-  legacyDemoRefs: DemoReferences;
+  importJsonState: (rawJson: string) => Promise<boolean>;
+  deleteProject: (projectId: string) => Promise<boolean>;
 }
 
+const initialPayroll = emptyPayroll();
 const OperationsContext = createContext<OperationsContextValue | null>(null);
 
 export function OperationsProvider({ children }: { children: React.ReactNode }) {
-  const todayIso = useMemo(() => getTodayIso(), []);
-  const [state, setState] = useReducer(
-    (previous: OperationsState, update: React.SetStateAction<OperationsState>) => {
-      const next = typeof update === 'function' ? update(previous) : update;
-      return next.assignments === previous.assignments && next.projects === previous.projects
-        ? next
-        : normalizeEmployeeQueues(next, todayIso);
-    },
-    undefined,
-    () => createEmptyState()
-  );
-  const [legacyDemoRefs, setLegacyDemoRefs] = useState(() => demoReferences());
-  const [isHydrated, setIsHydrated] = useState(false);
   const [activeNav, setActiveNav] = useState<NavSection>('dashboard');
   const [globalSearch, setGlobalSearch] = useState('');
   const [overallFilterPreset, setOverallFilterPreset] =
@@ -258,39 +248,42 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
   >(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
-  useEffect(() => {
-    const saved = loadPersistedState();
-    const loaded = applyAutomaticMaintenanceExpirations(saved.state, todayIso);
-    queueMicrotask(() => {
-      setLegacyDemoRefs(saved.demoRefs);
-      setState(loaded);
-      setIsHydrated(true);
-    });
-  }, [todayIso, setState]);
-
-  useEffect(() => {
-    if (!isHydrated) return;
-    savePersistedState(state);
-  }, [state, isHydrated]);
-
-  useEffect(() => {
-    if (!isHydrated) return;
-    const root = document.documentElement;
-    const theme = state.settings.theme;
-    const prefersDark =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-color-scheme: dark)').matches;
-    const shouldBeDark = theme === 'dark' || (theme === 'system' && prefersDark);
-    root.classList.toggle('dark', shouldBeDark);
-  }, [state.settings.theme, isHydrated]);
-
-  const pushToast = useCallback((toast: Omit<ToastMessage, 'id'>) => {
-    const id = `toast_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const showToast = useCallback((toast: Omit<ToastMessage, 'id'>) => {
+    const id = crypto.randomUUID();
     setToasts((prev) => [...prev.slice(-3), { ...toast, id }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, toast.handoffProjectId ? 10000 : 4200);
   }, []);
+
+  const reportError = useCallback((title: string) => showToast({ type: 'error', title }), [showToast]);
+  const { workspace, state, saving, loadError, reload, submit, setOperations } = useWorkspace(reportError);
+  const isHydrated = Boolean(workspace);
+  const todayIso = workspace?.today ?? '2000-01-01';
+  const latestSave = useRef<Promise<boolean>>(Promise.resolve(false));
+  const toastSave = useRef<Promise<boolean> | null>(null);
+
+  const setState = useCallback((update: React.SetStateAction<OperationsState>, compensation?: { employeeId: string; value: Compensation }) => {
+    const saving = setOperations(update, compensation);
+    latestSave.current = saving;
+    toastSave.current = saving;
+    queueMicrotask(() => { if (toastSave.current === saving) toastSave.current = null; });
+    return saving;
+  }, [setOperations]);
+  const waitForSave = useCallback(() => latestSave.current, []);
+  const pushToast = useCallback((toast: Omit<ToastMessage, 'id'>) => {
+    const pending = toastSave.current;
+    if (pending && toast.type !== 'error') void pending.then((saved) => { if (saved) showToast(toast); });
+    else showToast(toast);
+  }, [showToast]);
+
+  useEffect(() => {
+    if (!isHydrated) return;
+    const root = document.documentElement;
+    const theme = state.settings.theme;
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    root.classList.toggle('dark', theme === 'dark' || (theme === 'system' && prefersDark));
+  }, [state.settings.theme, isHydrated]);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -363,7 +356,7 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
       externalLink?: string;
       notes?: string;
     }) => {
-      const id = `proj_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const id = crypto.randomUUID();
       const stages: LifecycleStage[] = [
         'locked',
         'designing',
@@ -443,7 +436,7 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
           hours: number
         ) => {
           nextAssignments.push({
-            id: `asg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            id: crypto.randomUUID(),
             projectId: id,
             employeeId,
             stage,
@@ -503,7 +496,7 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
       });
       return id;
     },
-    [todayIso, pushToast]
+    [todayIso, pushToast, setState]
   );
 
   const updateProject = useCallback(
@@ -515,7 +508,7 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
         ),
       }));
     },
-    [todayIso]
+    [todayIso, setState]
   );
 
   const changeProjectPriority = useCallback(
@@ -532,7 +525,7 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
         description: `Priority set to ${PRIORITY_META[priority].label}. Queue positions unchanged.`,
       });
     },
-    [todayIso, pushToast]
+    [todayIso, pushToast, setState]
   );
 
   const pauseProject = useCallback(
@@ -552,7 +545,7 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
       }));
       pushToast({ type: 'info', title: 'Project paused' });
     },
-    [todayIso, pushToast]
+    [todayIso, pushToast, setState]
   );
 
   const resumeProject = useCallback(
@@ -580,7 +573,7 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
       });
       pushToast({ type: 'success', title: 'Project resumed' });
     },
-    [todayIso, pushToast]
+    [todayIso, pushToast, setState]
   );
 
   const archiveProject = useCallback(
@@ -603,7 +596,7 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
       });
       pushToast({ type: 'info', title: 'Project archived' });
     },
-    [todayIso, pushToast]
+    [todayIso, pushToast, setState]
   );
 
   const reopenProject = useCallback(
@@ -640,7 +633,7 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
         description: `Moved back to ${targetStage.toUpperCase()}.`,
       });
     },
-    [todayIso, pushToast]
+    [todayIso, pushToast, setState]
   );
 
   const transitionProjectStage = useCallback(
@@ -743,106 +736,96 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
         handoffProjectId: projectId,
       });
     },
-    [todayIso, pushToast]
+    [todayIso, pushToast, setState]
   );
 
-  const assignEmployee = useCallback(
-    (input: {
-      projectId: string;
-      employeeId: string;
-      stage: OperationalStage;
-      estimatedHours: number;
-      executionMode?: 'sequential' | 'parallel';
-      dailyAllocatedHours?: number;
-    }) => {
-      setState((prev) => {
-        const emp = prev.employees.find((e) => e.id === input.employeeId);
-        if (!emp || !canAssign(emp, stageDepartment[input.stage])) return prev;
+  const addAssignment = useCallback((prev: OperationsState, input: Parameters<OperationsContextValue['assignEmployee']>[0]): OperationsState => {
+  const emp = prev.employees.find((e) => e.id === input.employeeId);
+  if (!emp || !canAssign(emp, stageDepartment[input.stage])
+      || !prev.projects.some((project) => project.id === input.projectId)) return prev;
 
-        // Avoid duplicate active assignment of same employee on same project/stage
-        const alreadyAssigned = prev.assignments.some(
-          (a) =>
-            a.projectId === input.projectId &&
-            a.employeeId === input.employeeId &&
-            a.stage === input.stage &&
-            a.status !== 'completed'
-        );
-        if (alreadyAssigned) return prev;
-
-        const isParallel = input.executionMode === 'parallel';
-
-        const newAssignment: Assignment = {
-          id: `asg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-          projectId: input.projectId,
-          employeeId: input.employeeId,
-          stage: input.stage,
-          status: isParallel ? 'in_progress' : 'queued',
-          queuePosition: Number.MAX_SAFE_INTEGER,
-          estimatedHours: Math.max(1, input.estimatedHours),
-          remainingHours: Math.max(1, input.estimatedHours),
-          executionMode: isParallel ? 'parallel' : 'sequential',
-          dailyAllocatedHours: isParallel
-            ? input.dailyAllocatedHours || emp.workingHoursPerDay
-            : undefined,
-          assignedDate: todayIso,
-          actualStartDate: isParallel ? todayIso : undefined,
-        };
-
-        const nextProjects = prev.projects.map((p) => {
-          if (p.id !== input.projectId) return p;
-          const prevIds = p.history[input.stage]?.assignedEmployeeIds || [];
-          const nextIds = Array.from(new Set([...prevIds, input.employeeId]));
-          return {
-            ...p,
-            currentStage: input.stage,
-            updatedAt: todayIso,
-            history: {
-              ...p.history,
-              [input.stage]: {
-                ...p.history[input.stage],
-                status: 'in_progress' as const,
-                assignedEmployeeIds: nextIds,
-                actualStartDate:
-                  p.history[input.stage]?.actualStartDate || todayIso,
-              },
-            },
-          };
-        });
-
-        return {
-          ...prev,
-          projects: nextProjects,
-          assignments: [...prev.assignments, newAssignment],
-        };
-      });
-
-      const empName =
-        state.employees.find((e) => e.id === input.employeeId)?.name || 'Employee';
-      pushToast({
-        type: 'success',
-        title: `Assigned to ${empName}`,
-        description: 'Queue and availability dates recalculated automatically.',
-      });
-    },
-    [state.employees, todayIso, pushToast]
+  // Avoid duplicate active assignment of same employee on same project/stage
+  const alreadyAssigned = prev.assignments.some(
+    (a) =>
+      a.projectId === input.projectId &&
+      a.employeeId === input.employeeId &&
+      a.stage === input.stage &&
+      a.status !== 'completed'
   );
+  if (alreadyAssigned) return prev;
 
-  const assignMultipleDevelopers = useCallback(
-    (input: {
-      projectId: string;
-      allocations: { employeeId: string; estimatedHours: number }[];
-    }) => {
-      input.allocations.forEach((alloc) => {
-        assignEmployee({
-          projectId: input.projectId,
-          employeeId: alloc.employeeId,
-          stage: 'development',
-          estimatedHours: alloc.estimatedHours,
-        });
-      });
-    },
-    [assignEmployee]
-  );
+  const isParallel = input.executionMode === 'parallel';
+
+  const newAssignment: Assignment = {
+    id: crypto.randomUUID(),
+    projectId: input.projectId,
+    employeeId: input.employeeId,
+    stage: input.stage,
+    status: isParallel ? 'in_progress' : 'queued',
+    queuePosition: Number.MAX_SAFE_INTEGER,
+    estimatedHours: Math.max(1, input.estimatedHours),
+    remainingHours: Math.max(1, input.estimatedHours),
+    executionMode: isParallel ? 'parallel' : 'sequential',
+    dailyAllocatedHours: isParallel
+      ? input.dailyAllocatedHours || emp.workingHoursPerDay
+      : undefined,
+    assignedDate: todayIso,
+    actualStartDate: isParallel ? todayIso : undefined,
+  };
+
+  const nextProjects = prev.projects.map((p) => {
+    if (p.id !== input.projectId) return p;
+    const prevIds = p.history[input.stage]?.assignedEmployeeIds || [];
+    const nextIds = Array.from(new Set([...prevIds, input.employeeId]));
+    return {
+      ...p,
+      currentStage: input.stage,
+      updatedAt: todayIso,
+      history: {
+        ...p.history,
+        [input.stage]: {
+          ...p.history[input.stage],
+          status: 'in_progress' as const,
+          assignedEmployeeIds: nextIds,
+          actualStartDate:
+            p.history[input.stage]?.actualStartDate || todayIso,
+        },
+      },
+    };
+  });
+
+  return {
+    ...prev,
+    projects: nextProjects,
+    assignments: [...prev.assignments, newAssignment],
+  };
+  }, [todayIso]);
+
+  const assignEmployee = useCallback((input: Parameters<OperationsContextValue['assignEmployee']>[0]) => {
+    const saved = setState((previous) => addAssignment(previous, input));
+    const name = state.employees.find((employee) => employee.id === input.employeeId)?.name ?? 'Employee';
+    void saved.then((ok) => {
+      if (ok) showToast({ type: 'success', title: `Assigned to ${name}`, description: 'Queue and availability dates recalculated.' });
+    });
+  }, [addAssignment, setState, showToast, state.employees]);
+
+  const assignMultipleDevelopers = useCallback(({ projectId, allocations }: Parameters<OperationsContextValue['assignMultipleDevelopers']>[0]) => {
+    const saved = setState((previous) => {
+      let next = previous;
+      for (const allocation of allocations) {
+        const added = addAssignment(next, { projectId, ...allocation, stage: 'development' });
+        if (added === next) {
+          showToast({ type: 'error', title: 'Check that each developer is available and has no existing assignment for this stage.' });
+          return previous;
+        }
+        next = added;
+      }
+      return next;
+    });
+    void saved.then((ok) => {
+      if (ok) showToast({ type: 'success', title: 'Development team assigned' });
+    });
+  }, [addAssignment, setState, showToast]);
 
   const reassignAssignment = useCallback(
     (assignmentId: string, newEmployeeId: string) => {
@@ -888,7 +871,7 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
       });
       pushToast({ type: 'success', title: 'Project reassigned' });
     },
-    [todayIso, pushToast]
+    [todayIso, pushToast, setState]
   );
 
   const removeAssignment = useCallback(
@@ -933,7 +916,7 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
         description: 'Project returned to unassigned stage queue if no other assignees remain.',
       });
     },
-    [todayIso, pushToast]
+    [todayIso, pushToast, setState]
   );
 
   const moveQueueItem = useCallback(
@@ -985,7 +968,7 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
         description: 'Manual ordering applies to projects with the same deadline.',
       });
     },
-    [pushToast]
+    [pushToast, setState]
   );
 
   const sortEmployeeQueueByPriority = useCallback(
@@ -1021,7 +1004,7 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
         title: 'Priority used to break deadline ties',
       });
     },
-    [pushToast]
+    [pushToast, setState]
   );
 
   const updateAssignment = useCallback(
@@ -1048,7 +1031,7 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
         return { ...prev, assignments: nextAssignments };
       });
     },
-    []
+    [setState]
   );
 
   const markAssignmentCompleted = useCallback(
@@ -1127,7 +1110,7 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
           : 'Assignment marked completed',
       });
     },
-    [todayIso, pushToast]
+    [todayIso, pushToast, setState]
   );
 
   const moveAssignmentBetweenEmployees = useCallback(
@@ -1152,8 +1135,8 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
       availabilityDate?: string;
       active: boolean;
       notes?: string;
-    }) => {
-      const id = input.id ?? `emp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    }, compensation?: Compensation) => {
+      const id = input.id ?? crypto.randomUUID();
       const newEmp: Employee = {
         id,
         name: input.name.trim(),
@@ -1175,18 +1158,18 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
       setState((prev) => ({
         ...prev,
         employees: [...prev.employees, newEmp],
-      }));
+      }), compensation && { employeeId: id, value: compensation });
       pushToast({
         type: 'success',
         title: `${newEmp.name} added`,
       });
       return id;
     },
-    [state.settings.workingDays, pushToast]
+    [state.settings.workingDays, pushToast, setState]
   );
 
   const updateEmployee = useCallback(
-    (employeeId: string, patch: Partial<Employee>) => {
+    (employeeId: string, patch: Partial<Employee>, compensation?: Compensation) => {
       setState((prev) => ({
         ...prev,
         employees: prev.employees.map((e) =>
@@ -1198,10 +1181,10 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
               }
             : e
         ),
-      }));
+      }), compensation && { employeeId, value: compensation });
       pushToast({ type: 'success', title: 'Team member updated' });
     },
-    [pushToast]
+    [pushToast, setState]
   );
 
   const removeEmployee = useCallback(
@@ -1217,7 +1200,7 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
       }));
       pushToast({ type: 'info', title: 'Team member removed' });
     },
-    [pushToast]
+    [pushToast, setState]
   );
 
   const toggleLeaveDate = useCallback(
@@ -1236,7 +1219,7 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
         }),
       }));
     },
-    []
+    [setState]
   );
 
   const startMaintenance = useCallback(
@@ -1273,7 +1256,7 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
         );
 
         const newRecord: MaintenanceRecord = {
-          id: `maint_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          id: crypto.randomUUID(),
           projectId: input.projectId,
           developerIds: input.developerIds,
           startDate: input.startDate,
@@ -1342,7 +1325,7 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
         handoffProjectId: input.projectId,
       });
     },
-    [todayIso, pushToast]
+    [todayIso, pushToast, setState]
   );
 
   const updateMaintenance = useCallback(
@@ -1358,7 +1341,7 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
       });
       pushToast({ type: 'success', title: 'Maintenance updated' });
     },
-    [todayIso, pushToast]
+    [todayIso, pushToast, setState]
   );
 
   const extendMaintenance = useCallback(
@@ -1416,7 +1399,7 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
       });
       pushToast({ type: 'success', title: 'Maintenance period extended' });
     },
-    [todayIso, pushToast]
+    [todayIso, pushToast, setState]
   );
 
   const completeMaintenanceEarly = useCallback(
@@ -1466,7 +1449,7 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
         description: 'Project moved to Completed Projects.',
       });
     },
-    [todayIso, pushToast]
+    [todayIso, pushToast, setState]
   );
 
   const dismissNotification = useCallback((notificationId: string) => {
@@ -1476,7 +1459,7 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
         new Set([...prev.dismissedNotificationIds, notificationId])
       ),
     }));
-  }, []);
+  }, [setState]);
 
   const updateSettings = useCallback(
     (patch: Partial<CompanySettings>) => {
@@ -1486,7 +1469,7 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
       }));
       pushToast({ type: 'success', title: 'Settings saved' });
     },
-    [pushToast]
+    [pushToast, setState]
   );
 
   const toggleTheme = useCallback(() => {
@@ -1497,25 +1480,32 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
         theme: prev.settings.theme === 'dark' ? 'light' : 'dark',
       },
     }));
-  }, []);
+  }, [setState]);
 
-  const importJsonState = useCallback(
-    (rawJson: string): boolean => {
-      const parsed = parseImportedState(rawJson);
-      if (!parsed) {
-        pushToast({
-          type: 'error',
-          title: 'Invalid JSON file',
-          description: 'Could not recognize Xavinex planner data format.',
-        });
-        return false;
-      }
-      setState(applyAutomaticMaintenanceExpirations(parsed, todayIso));
-      pushToast({ type: 'success', title: 'Data imported successfully' });
-      return true;
-    },
-    [todayIso, pushToast]
-  );
+  const importJsonState = useCallback(async (rawJson: string) => {
+    try {
+      const data = JSON.parse(rawJson);
+      const operations = parseImportedState(JSON.stringify(data?.operations ?? data));
+      if (!operations) throw new Error('Could not recognize Xavinex planner data format.');
+      const saved = await submit({ kind: 'import', operations, payroll: data?.operations ? data.payroll : undefined });
+      if (saved) showToast({ type: 'success', title: 'Data imported' });
+      return saved;
+    } catch {
+      showToast({ type: 'error', title: 'Invalid Xavinex JSON backup' });
+      return false;
+    }
+  }, [showToast, submit]);
+
+  const deleteProject = useCallback(async (projectId: string) => {
+    const saved = await setState((previous) => ({
+      ...previous,
+      projects: previous.projects.filter((project) => project.id !== projectId),
+      assignments: previous.assignments.filter((assignment) => assignment.projectId !== projectId),
+      maintenanceRecords: previous.maintenanceRecords.filter((record) => record.projectId !== projectId),
+    }));
+    if (saved) showToast({ type: 'success', title: 'Project deleted' });
+    return saved;
+  }, [setState, showToast]);
 
   // Keep reference helper unused-clean
   void addDays;
@@ -1584,7 +1574,13 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
         updateSettings,
         toggleTheme,
         importJsonState,
-        legacyDemoRefs,
+        deleteProject,
+        payroll: workspace?.payroll ?? initialPayroll,
+        submitWorkspace: submit,
+        saving,
+        loadError,
+        reload,
+        waitForSave,
       }}
     >
       {children}

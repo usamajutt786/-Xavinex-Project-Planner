@@ -4,7 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { useOperations } from '../../context/OperationsContext';
 import { usePayroll } from '../../context/PayrollContext';
-import { editSalary, isoDate, loanBalance, positive, salaryBalance, type PayrollPeriod, type SalaryRow } from '../../lib/payroll';
+import { isoDate, loanBalance, positive, salaryBalance, type PayrollPeriod, type SalaryRow } from '../../lib/payroll';
 import { secondaryButton } from '../views/PlanningUI';
 import { control, Field, InlineNumber, monthLabel, pkr, table } from './PayrollUI';
 
@@ -14,7 +14,7 @@ export default function SalaryDetails({ period, row }: { period: PayrollPeriod; 
   const [isOpening, setIsOpening] = useState(false);
   const [entryType, setEntryType] = useState<'addition' | 'deduction'>();
   const edit = (action: string, transform: (row: SalaryRow) => SalaryRow) =>
-    change(action, `${row.name} · ${period.month}`, (data) => editSalary(data, period.month, row.id, transform));
+    change(action, `${row.name} · ${period.month}`, { type: 'editSalary', month: period.month, row: transform(row) });
   const writable = period.status === 'Draft';
   const result = salaryBalance(payroll, period, row);
   const loans = payroll.loans.filter((loan) => loan.employeeId === row.employeeId && loan.date.slice(0, 7) <= period.month);

@@ -62,6 +62,10 @@ export default function PayrollOverview({ month, selectMonth, viewOutsourced }: 
     const totals = cash.get(key);
     return (totals?.salaries ?? 0) + (totals?.outsourced ?? 0);
   });
+  const priorYearToDate = sum(calendar.slice(0, monthCount), (key) => {
+    const totals = cash.get(String(Number(year) - 1) + key.slice(4));
+    return (totals?.salaries ?? 0) + (totals?.outsourced ?? 0);
+  });
   const resourcesPaid = new Set(outsourced.map((item) => item.employeeId)).size;
   const mix = [
     { name: 'Salaries', amount: selected.salaries, fill: blue },
@@ -96,7 +100,8 @@ export default function PayrollOverview({ month, selectMonth, viewOutsourced }: 
     <section className={panel + ' p-4 sm:p-5'}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div><h3 className="font-display text-lg font-extrabold">HR payments over time</h3>
-          <p className="mt-1 text-xs text-slate-500">January through {monthLabel(month)} · <strong>{pkr(yearToDate)}</strong> paid</p></div>
+          <p className="mt-1 text-xs text-slate-500">January through {monthLabel(month)} · <strong>{pkr(yearToDate)}</strong> paid</p>
+          <p className="mt-1 text-xs text-slate-500">Same months in {Number(year) - 1} · {pkr(priorYearToDate)} paid</p></div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="flex items-center gap-1 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs font-semibold dark:bg-slate-800">
             {difference > 0 ? <ArrowUpRight size={14} /> : difference < 0 ? <ArrowDownRight size={14} /> : <Wallet size={14} />}
@@ -109,7 +114,7 @@ export default function PayrollOverview({ month, selectMonth, viewOutsourced }: 
           </div>
         </div>
       </div>
-      <div className="mt-4 h-64 min-w-0" aria-label={'HR payment comparison for ' + year}>
+      {yearToDate || months.some((item) => item.salaries || item.outsourced) ? <div className="mt-4 h-64 min-w-0" aria-label={'HR payment comparison for ' + year}>
         <ResponsiveContainer width="100%" height="100%" minWidth={0}>
           <BarChart data={months} margin={{ left: 0, right: 6, top: 8, bottom: 0 }} onClick={(event) => {
             const selectedMonth = months.find((item) => item.label === event.activeLabel);
@@ -125,7 +130,7 @@ export default function PayrollOverview({ month, selectMonth, viewOutsourced }: 
             <Bar dataKey={trend === 'monthly' ? 'outsourced' : 'cumulativeOutsourced'} name="Outsourced paid" fill={orange} stackId="cash" maxBarSize={36} radius={[4, 4, 0, 0]} isAnimationActive={false} />
           </BarChart>
         </ResponsiveContainer>
-      </div>
+      </div> : <Empty>No payments recorded in {year}.</Empty>}
     </section>
     <div className="grid gap-4 xl:grid-cols-3">
       <section className={panel + ' min-w-0 p-4 sm:p-5'}>

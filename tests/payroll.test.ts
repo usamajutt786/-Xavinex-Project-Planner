@@ -2,6 +2,8 @@
 import { test } from 'node:test';
 import { canAssign } from '../lib/employee-roles';
 import { demoReferences, removeDemoOperations, removeDemoPayroll } from '../lib/demo-cleanup';
+import { retireSampleWorkspace, workspaceKeys } from '../lib/workspace-storage';
+import { computeFullSchedule } from '../lib/scheduling-engine';
 import { parseImportedState } from '../lib/repository';
 import {
   addEligibleEmployees, addOutsourcedPayable, payOutsourcedPayable, updatePeriodHours, calculateSalary, carrySalary, changePeriodStatus, createPeriod, decimal, defaultCompensation, editSalary,
@@ -448,4 +450,73 @@ test('payroll cleanup removes seeded-only months and sample relationships while 
   assert.equal(cleaned.demoSeeded, undefined);
   assert.strictEqual(removeDemoPayroll(cleaned), cleaned);
   assert.strictEqual(removeDemoPayroll(emptyPayroll()).payments.length, 0);
+});
+
+function fixtureStorage(values: Record<string, string>) {
+  return {
+    getItem: (key: string) => values[key] ?? null,
+    setItem: (key: string, value: string) => { values[key] = value; },
+    removeItem: (key: string) => { delete values[key]; },
+  };
+}
+
+test('retires the old sample workspace, including sample payroll, settings and mode flags', () => {
+  const operations = projectWorkspace();
+  const worker = { ...staff('sample-person-5'), name: 'Example employee' };
+  const project = { ...operations.projects[0], id: 'sample-development-0' };
+  operations.employees = [worker];
+  operations.projects = [project];
+  operations.settings = { ...operations.settings, companyName: 'Xavinex Sample Workspace',
+    holidays: [{ date: '2026-12-14', label: 'Annual planning day' }] };
+  const payroll = createPeriod(emptyPayroll(), operations, month, 160);
+  const row = rowForMonth(payroll, month);
+  payroll.compensation[worker.id] = defaultCompensation();
+  payroll.payments = [payment(row, 1000)];
+  payroll.audit = [{ action: 'Confirmed salary', subject: 'Example employee · 2026-11', date: '2026-11-25' }];
+  const actualOperations = JSON.stringify(projectWorkspace());
+  const actualPayroll = JSON.stringify(emptyPayroll());
+  const values = {
+    [workspaceKeys.operations]: actualOperations,
+    [workspaceKeys.payroll]: actualPayroll,
+    xavinex_sample_operations_v1: JSON.stringify(operations),
+    xavinex_sample_payroll_v1: JSON.stringify(payroll),
+    xavinex_sample_content_version: '3',
+    xavinex_workspace_preference_v1: 'company',
+  };
+  const tab = { xavinex_workspace_mode_v2: 'sample', xavinex_sample_workspace: 'sample' };
+  retireSampleWorkspace(fixtureStorage(values), fixtureStorage(tab));
+  assert.deepEqual(values, { [workspaceKeys.operations]: actualOperations, [workspaceKeys.payroll]: actualPayroll });
+  assert.deepEqual(tab, {});
+  retireSampleWorkspace(fixtureStorage(values), fixtureStorage(tab));
+  assert.deepEqual(values, { [workspaceKeys.operations]: actualOperations, [workspaceKeys.payroll]: actualPayroll });
+});
+
+test('cleanup preserves genuine records and settings when current sample IDs were imported', () => {
+  const { operations, data, row } = fixture();
+  operations.employees.push({ ...staff('sample-person-5'), name: 'Example staff' });
+  operations.settings = { ...operations.settings, companyName: 'My Company',
+    holidays: [{ date: '2026-12-14', label: 'Office closure' }] };
+  const fake = { ...row, employeeId: 'sample-person-5', id: month + '/sample-person-5', name: 'Example staff' };
+  data.periods[month].rows.push(fake);
+  data.payments = [payment(row, 3000), payment(fake, 8000, { id: 'sample-transfer' }),
+    payment(row, 5000, { id: 'restored-demo-payment', salaryId: undefined, outsourcedPaymentId: 'sample-invoice-4-2026-11' })];
+  data.audit = [{ action: 'Confirmed salary', subject: row.name, date: month + '-01' },
+    { action: 'Confirmed salary', subject: 'Example staff · 2026-11', date: month + '-01' }];
+  const cleaned = removeDemoPayroll(data, demoReferences(operations));
+  assert.deepEqual(cleaned.payments, [data.payments[0]]);
+  assert.deepEqual(cleaned.audit, [data.audit[0]]);
+  assert.deepEqual(cleaned.periods[month].rows, [row]);
+  assert.deepEqual(removeDemoOperations(operations).settings, operations.settings);
+  assert.deepEqual(removeDemoOperations(operations).employees.map((employee) => employee.id), [row.employeeId]);
+});
+
+test('retirement keeps independent unmarked records from a former sample store recoverable', () => {
+  const operations = projectWorkspace();
+  const sampleWorker = staff('sample-person-3');
+  operations.employees.push(sampleWorker);
+  const values: Record<string, string> = { xavinex_sample_operations_v1: JSON.stringify(operations) };
+  retireSampleWorkspace(fixtureStorage(values));
+  assert.deepEqual(JSON.parse(values.xavinex_sample_operations_v1).employees, [operations.employees[0]]);
+  assert.equal(JSON.parse(values.xavinex_sample_operations_v1).projects.length, 1);
+  assert.equal(values[workspaceKeys.operations], undefined);
 });

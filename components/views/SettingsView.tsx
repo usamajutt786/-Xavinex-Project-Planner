@@ -8,7 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import { useOperations } from '../../context/OperationsContext';
-import { exportStateAsJson } from '../../lib/repository';
+import { readLegacyWorkspace } from '../../lib/workspace-storage';
 
 const WEEKDAYS = [
   { day: 1, label: 'Mon' },
@@ -25,6 +25,9 @@ export default function SettingsView() {
     state,
     updateSettings,
     importJsonState,
+    payroll,
+    saving,
+    submitWorkspace,
     pushToast,
   } = useOperations();
 
@@ -83,7 +86,7 @@ export default function SettingsView() {
   };
 
   const handleExport = () => {
-    const json = exportStateAsJson(state);
+    const json = JSON.stringify({ operations: state, payroll }, null, 2);
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -98,14 +101,33 @@ export default function SettingsView() {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
+    if (file.size > 8 * 1024 * 1024) {
+      pushToast({ type: 'error', title: 'Choose a backup under 8 MB.' });
+      e.target.value = '';
+      return;
+    }
     reader.onload = () => {
       if (typeof reader.result === 'string') {
-        importJsonState(reader.result);
+        void importJsonState(reader.result);
       }
     };
     reader.readAsText(file);
     e.target.value = '';
   };
+
+  async function migrateBrowser(retired = false) {
+    try {
+      const { operations, payroll } = readLegacyWorkspace(window.localStorage, retired);
+      if (!operations && !payroll) {
+        pushToast({ type: 'info', title: 'No browser backup was found.' });
+        return;
+      }
+      const saved = await submitWorkspace({ kind: 'import', operations, payroll });
+      if (saved) pushToast({ type: 'success', title: 'Browser backup imported' });
+    } catch {
+      pushToast({ type: 'error', title: 'The browser backup could not be read.' });
+    }
+  }
 
   return (
     <div className="space-y-6 max-w-4xl mx-auto text-xs">
@@ -327,7 +349,7 @@ export default function SettingsView() {
             Data Backup
           </h2>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-            Projects, team records, and settings are saved in this browser. Export or import a workspace snapshot as JSON.
+            Export projects, team records, settings, and payroll as JSON. Imports keep existing records with matching IDs. Import payroll into an empty payroll workspace.
           </p>
         </div>
 
@@ -341,11 +363,20 @@ export default function SettingsView() {
           </button>
 
           <button
+            disabled={saving}
             onClick={() => fileInputRef.current?.click()}
             className="h-9 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 font-medium flex items-center gap-1.5"
           >
             <Upload className="w-3.5 h-3.5" />
             <span>Import JSON</span>
+          </button>
+          <button type="button" disabled={saving} onClick={() => void migrateBrowser()}
+            className="h-9 rounded-lg border border-slate-200 px-3.5 font-medium hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800">
+            Import browser backup
+          </button>
+          <button type="button" disabled={saving} onClick={() => void migrateBrowser(true)}
+            className="h-9 rounded-lg border border-slate-200 px-3.5 font-medium hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800">
+            Import from retired workspace
           </button>
           <input
             ref={fileInputRef}

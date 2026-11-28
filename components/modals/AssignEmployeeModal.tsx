@@ -30,6 +30,8 @@ export default function AssignEmployeeModal() {
     closeProjectDrawer,
     assignMultipleDevelopers,
     reassignAssignment,
+    waitForSave,
+    saving,
   } = useOperations();
 
   const project = useMemo(
@@ -76,7 +78,7 @@ export default function AssignEmployeeModal() {
   const [dailyAllocatedHours, setDailyAllocatedHours] = useState('4');
 
   useEffect(() => {
-    if (assignModal && project) {
+    if (assignModal && project && !saving) {
       queueMicrotask(() => {
         const avail = candidates.find(
           (c) => schedule.employeeSummaries[c.id]?.status === 'available'
@@ -98,7 +100,7 @@ export default function AssignEmployeeModal() {
         setDailyAllocatedHours('4');
       });
     }
-  }, [assignModal, project, candidates, defaultHours, schedule.employeeSummaries]);
+  }, [assignModal, project, candidates, defaultHours, schedule.employeeSummaries, saving]);
 
   const estimatedHours = useMemo(() => {
     const hrsPerDay = state.settings.defaultDailyWorkingHours || 8;
@@ -148,10 +150,12 @@ export default function AssignEmployeeModal() {
   const roleLabel = CATEGORY_META[stageCategory].singularLabel;
 
 
-  const handleConfirm = (withAgreement = false) => {
+  const handleConfirm = async (withAgreement = false) => {
+    if (saving) return;
     if (isReassign && assignModal.existingAssignmentId) {
       if (!selectedEmpId) return;
       reassignAssignment(assignModal.existingAssignmentId, selectedEmpId);
+      if (!await waitForSave()) return;
       closeAssignModal();
       if (withAgreement) {
         closeProjectDrawer();
@@ -169,6 +173,7 @@ export default function AssignEmployeeModal() {
         projectId: project.id,
         allocations: chosen,
       });
+      if (!await waitForSave()) return;
       closeAssignModal();
       return;
     }
@@ -185,6 +190,7 @@ export default function AssignEmployeeModal() {
           ? parseFloat(dailyAllocatedHours) || 4
           : undefined,
     });
+    if (!await waitForSave()) return;
     closeAssignModal();
     if (withAgreement) {
       closeProjectDrawer();
@@ -529,14 +535,14 @@ export default function AssignEmployeeModal() {
             Cancel
           </button>
           {payrollReady && !multiDevMode && candidates.some((employee) => employee.id === selectedEmpId && employee.employmentType === 'outsourced') &&
-            <button type="button" onClick={() => handleConfirm(true)}
+            <button type="button" onClick={() => void handleConfirm(true)} disabled={saving}
               className="min-h-9 rounded-lg border border-brand-blue px-3 text-xs font-semibold text-brand-link dark:text-brand-light-blue">
               {isReassign ? 'Reassign' : 'Assign'} &amp; add payment record
             </button>}
           <button
             type="button"
-            onClick={() => handleConfirm()}
-            disabled={!multiDevMode && !selectedEmpId}
+            onClick={() => void handleConfirm()}
+            disabled={saving || (!multiDevMode && !selectedEmpId)}
             className="h-9 px-4 rounded-lg action-primary disabled:opacity-40 text-xs font-medium flex items-center gap-1.5"
           >
             <CheckCircle2 className="w-3.5 h-3.5" />
