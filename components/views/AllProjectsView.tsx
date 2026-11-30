@@ -249,6 +249,7 @@ export default function AllProjectsView() {
                 const prevStage = STAGE_ORDER[index - 1];
                 const isOpStage = p.currentStage === 'designing' || p.currentStage === 'development' || p.currentStage === 'qa';
                 const maintenance = forecast?.activeMaintenance;
+                const finish = forecast?.currentStageEndDate ?? forecast?.forecastOverallDeliveryDate;
                 const expanded = actionsProjectId === p.id;
                 const assign = () => openAssignModal({ projectId: p.id, stage: p.currentStage as OperationalStage });
 
@@ -275,7 +276,7 @@ export default function AllProjectsView() {
                         <p className={`font-semibold ${forecast?.isOverdue ? 'text-red-600 dark:text-red-400' : ''}`}>
                           {p.currentStage === 'completed' && p.finalCompletionDate
                             ? `Finished ${formatShortDate(p.finalCompletionDate)}`
-                            : forecast?.currentStageEndDate ? formatShortDate(forecast.currentStageEndDate) : 'No stage forecast'}
+                            : finish ? (p.overallStatus === 'paused' ? 'If resumed · ' : '') + formatShortDate(finish) : 'No forecast'}
                         </p>
                         {p.targetDeliveryDate && <p className="text-slate-500 dark:text-slate-400">Target {formatShortDate(p.targetDeliveryDate)}</p>}
                       </div>

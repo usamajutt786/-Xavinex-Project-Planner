@@ -11,8 +11,6 @@ import {
   Play,
   CheckCircle2,
   ArrowLeftRight,
-  AlertTriangle,
-  ArrowUpDown,
   Wrench,
   CalendarOff,
 } from 'lucide-react';
@@ -37,7 +35,6 @@ export default function EmployeeProfileDrawer() {
     updateEmployee,
     toggleLeaveDate,
     moveQueueItem,
-    sortEmployeeQueueByPriority,
     updateAssignment,
     markAssignmentCompleted,
     changeProjectPriority,
@@ -99,15 +96,6 @@ export default function EmployeeProfileDrawer() {
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-6 space-y-6 text-xs">
-          {/* Capacity Warning if Parallel Over Capacity */}
-          {summary?.parallelOverCapacity && (
-            <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/35 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-300 flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>
-                Parallel daily allocations ({summary.parallelDailyHoursSum}h/day) exceed available capacity ({summary.availableDailyDevHours}h/day).
-              </span>
-            </div>
-          )}
 
           {/* Summary Bar */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800">
@@ -155,15 +143,6 @@ export default function EmployeeProfileDrawer() {
               <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 {employee.name}&apos;s Project Queue
               </h3>
-              {(summary?.allAssignments.length || 0) > 1 && (
-                <button
-                  onClick={() => sortEmployeeQueueByPriority(employee.id)}
-                  className="h-7 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-[11px] font-medium flex items-center gap-1.5"
-                >
-                  <ArrowUpDown className="w-3 h-3" />
-                  <span>Break Deadline Ties by Priority</span>
-                </button>
-              )}
             </div>
 
             {!summary || summary.allAssignments.length === 0 ? (
@@ -294,82 +273,28 @@ export default function EmployeeProfileDrawer() {
                             <span>Rem (h):</span>
                             <input
                               type="number"
-                              min="1"
-                              value={a.remainingHours}
-                              onChange={(e) =>
-                                updateAssignment(a.id, {
-                                  remainingHours: Math.max(
-                                    1,
-                                    parseFloat(e.target.value) || 1
-                                  ),
-                                  expectedCompletionDate: undefined,
-                                })
-                              }
+                              min="0"
+                              max="1000000"
+                              step="0.01"
+                              key={a.remainingHours}
+                              defaultValue={a.remainingHours}
+                              onBlur={(event) => {
+                                const remainingHours = event.currentTarget.valueAsNumber;
+                                if (event.currentTarget.validity.valid && Number.isFinite(remainingHours) && remainingHours !== a.remainingHours) {
+                                  updateAssignment(a.id, { remainingHours, expectedCompletionDate: undefined });
+                                } else {
+                                  event.currentTarget.value = String(a.remainingHours);
+                                }
+                              }}
                               className="w-14 h-7 px-1.5 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono tabular-nums"
                             />
                           </label>
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateAssignment(a.id, {
-                                executionMode:
-                                  a.executionMode === 'parallel'
-                                    ? 'sequential'
-                                    : 'parallel',
-                                status: 'in_progress',
-                                dailyAllocatedHours:
-                                  a.executionMode === 'parallel'
-                                    ? undefined
-                                    : Math.round(
-                                        employee.workingHoursPerDay / 2
-                                      ),
-                              })
-                            }
-                            className={`h-7 px-2 rounded border text-[11px] ${
-                              a.executionMode === 'parallel'
-                                ? 'border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300'
-                                : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
-                            }`}
-                          >
-                            {a.executionMode === 'parallel'
-                              ? 'Parallel Active'
-                              : 'Sequential'}
-                          </button>
-
-                          {a.executionMode === 'parallel' && (
-                            <label className="flex items-center gap-1 text-[11px] text-slate-500">
-                              <input
-                                type="number"
-                                min="0.5"
-                                max="12"
-                                step="0.5"
-                                value={a.dailyAllocatedHours || 4}
-                                onChange={(e) =>
-                                  updateAssignment(a.id, {
-                                    dailyAllocatedHours: Math.max(
-                                      0.5,
-                                      parseFloat(e.target.value) || 1
-                                    ),
-                                  })
-                                }
-                                className="w-12 h-7 px-1.5 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono tabular-nums"
-                              />
-                              <span>h/day</span>
-                            </label>
-                          )}
                         </div>
 
                         <div className="flex items-center gap-1.5">
                           <button
-                            onClick={() =>
-                              updateAssignment(a.id, {
-                                status:
-                                  a.status === 'paused'
-                                    ? 'in_progress'
-                                    : 'paused',
-                              })
-                            }
+                            disabled={a.project.overallStatus === 'paused' || a.status === 'ready_for_next'}
+                            onClick={() => updateAssignment(a.id, { status: a.status === 'paused' ? 'queued' : 'paused' })}
                             className="h-7 px-2 rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1"
                           >
                             {a.status === 'paused' ? (

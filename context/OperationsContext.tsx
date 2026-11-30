@@ -19,6 +19,7 @@ import {
   type ComputedScheduleData,
 } from '../lib/scheduling-engine';
 import { buildProjectIntake, type ProjectIntake } from '../lib/project-intake';
+import { editChecklist, type ChecklistEdit } from '../lib/project-checklists';
 import { parseImportedState } from '../lib/repository';
 import { emptyPayroll, type Compensation, type PayrollData } from '../lib/payroll';
 import type { WorkspaceInput } from '../lib/workspace-client';
@@ -95,6 +96,7 @@ interface OperationsContextValue {
   // Project mutations
   createProject: (input: ProjectIntake) => string;
   updateProject: (projectId: string, patch: Partial<Project>) => void;
+  updateProjectChecklist: (projectId: string, edit: ChecklistEdit) => Promise<boolean>;
   changeProjectPriority: (projectId: string, priority: PriorityLevel) => void;
   pauseProject: (projectId: string) => void;
   resumeProject: (projectId: string) => void;
@@ -112,8 +114,6 @@ interface OperationsContextValue {
     employeeId: string;
     stage: OperationalStage;
     estimatedHours: number;
-    executionMode?: 'sequential' | 'parallel';
-    dailyAllocatedHours?: number;
   }) => void;
   assignMultipleDevelopers: (input: {
     projectId: string;
@@ -126,7 +126,6 @@ interface OperationsContextValue {
     assignmentId: string,
     target: 'up' | 'down' | number
   ) => void;
-  sortEmployeeQueueByPriority: (employeeId: string) => void;
   updateAssignment: (
     assignmentId: string,
     patch: Partial<
@@ -134,8 +133,6 @@ interface OperationsContextValue {
         Assignment,
         | 'estimatedHours'
         | 'remainingHours'
-        | 'executionMode'
-        | 'dailyAllocatedHours'
         | 'status'
         | 'expectedCompletionDate'
         | 'actualStartDate'
@@ -347,6 +344,13 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
     [todayIso, setState]
   );
 
+  const updateProjectChecklist = useCallback((projectId: string, edit: ChecklistEdit) => setState((previous) => ({
+    ...previous,
+    projects: previous.projects.map((project) => project.id === projectId
+      ? { ...project, checklist: editChecklist(project.checklist, edit) }
+      : project),
+  })), [setState]);
+
   const changeProjectPriority = useCallback(
     (projectId: string, priority: PriorityLevel) => {
       setState((prev) => ({
@@ -358,7 +362,7 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
       pushToast({
         type: 'info',
         title: 'Priority updated',
-        description: `Priority set to ${PRIORITY_META[priority].label}. Queue positions unchanged.`,
+        description: `Priority set to ${PRIORITY_META[priority].label}. Queued work was rescheduled.`,
       });
     },
     [todayIso, pushToast, setState]
@@ -369,14 +373,9 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
       setState((prev) => ({
         ...prev,
         projects: prev.projects.map((p) =>
-          p.id === projectId
+          p.id === projectId && p.overallStatus === 'active'
             ? { ...p, overallStatus: 'paused', updatedAt: todayIso }
             : p
-        ),
-        assignments: prev.assignments.map((a) =>
-          a.projectId === projectId && a.status !== 'completed'
-            ? { ...a, status: 'paused' }
-            : a
         ),
       }));
       pushToast({ type: 'info', title: 'Project paused' });
@@ -386,27 +385,12 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
 
   const resumeProject = useCallback(
     (projectId: string) => {
-      setState((prev) => {
-        const nextAssignments = prev.assignments.map((a) =>
-          a.projectId === projectId && a.status === 'paused'
-            ? { ...a, status: 'queued' as AssignmentStatus }
-            : a
-        );
-        return {
-          ...prev,
-          projects: prev.projects.map((p) =>
-            p.id === projectId
-              ? {
-                  ...p,
-                  overallStatus:
-                    p.currentStage === 'completed' ? 'completed' : 'active',
-                  updatedAt: todayIso,
-                }
-              : p
-          ),
-          assignments: nextAssignments,
-        };
-      });
+      setState((prev) => ({
+        ...prev,
+        projects: prev.projects.map((project) => project.id === projectId && project.overallStatus === 'paused'
+          ? { ...project, overallStatus: 'active', updatedAt: todayIso }
+          : project),
+      }));
       pushToast({ type: 'success', title: 'Project resumed' });
     },
     [todayIso, pushToast, setState]
@@ -590,23 +574,17 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
   );
   if (alreadyAssigned) return prev;
 
-  const isParallel = input.executionMode === 'parallel';
-
   const newAssignment: Assignment = {
     id: crypto.randomUUID(),
     projectId: input.projectId,
     employeeId: input.employeeId,
     stage: input.stage,
-    status: isParallel ? 'in_progress' : 'queued',
+    status: 'queued',
     queuePosition: Number.MAX_SAFE_INTEGER,
-    estimatedHours: Math.max(1, input.estimatedHours),
-    remainingHours: Math.max(1, input.estimatedHours),
-    executionMode: isParallel ? 'parallel' : 'sequential',
-    dailyAllocatedHours: isParallel
-      ? input.dailyAllocatedHours || emp.workingHoursPerDay
-      : undefined,
+    estimatedHours: Math.max(0, input.estimatedHours),
+    remainingHours: Math.max(0, input.estimatedHours),
+    executionMode: 'sequential',
     assignedDate: todayIso,
-    actualStartDate: isParallel ? todayIso : undefined,
   };
 
   const nextProjects = prev.projects.map((p) => {
@@ -623,8 +601,6 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
           ...p.history[input.stage],
           status: 'in_progress' as const,
           assignedEmployeeIds: nextIds,
-          actualStartDate:
-            p.history[input.stage]?.actualStartDate || todayIso,
         },
       },
     };
@@ -801,43 +777,7 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
       pushToast({
         type: 'success',
         title: 'Queue order updated',
-        description: 'Manual ordering applies to projects with the same deadline.',
-      });
-    },
-    [pushToast, setState]
-  );
-
-  const sortEmployeeQueueByPriority = useCallback(
-    (employeeId: string) => {
-      setState((prev) => {
-        const projMap = new Map(prev.projects.map((p) => [p.id, p]));
-        const empItems = prev.assignments
-          .filter((a) => a.employeeId === employeeId && a.status !== 'completed')
-          .sort((a, b) => a.queuePosition - b.queuePosition);
-
-        const activeFirst = empItems.filter((a) => a.status === 'in_progress');
-        const queuedRest = empItems
-          .filter((a) => a.status !== 'in_progress')
-          .sort((a, b) => {
-            const pa = projMap.get(a.projectId)?.priority || 'medium';
-            const pb = projMap.get(b.projectId)?.priority || 'medium';
-            return PRIORITY_META[pb].weight - PRIORITY_META[pa].weight;
-          });
-
-        const merged = [...activeFirst, ...queuedRest];
-        const posMap = new Map<string, number>();
-        merged.forEach((a, i) => posMap.set(a.id, i + 1));
-
-        const nextAssignments = prev.assignments.map((a) => {
-          const p = posMap.get(a.id);
-          return p !== undefined ? { ...a, queuePosition: p } : a;
-        });
-
-        return { ...prev, assignments: nextAssignments };
-      });
-      pushToast({
-        type: 'info',
-        title: 'Priority used to break deadline ties',
+        description: 'Manual ordering applies to projects with the same priority and deadline.',
       });
     },
     [pushToast, setState]
@@ -851,8 +791,6 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
           Assignment,
           | 'estimatedHours'
           | 'remainingHours'
-          | 'executionMode'
-          | 'dailyAllocatedHours'
           | 'status'
           | 'expectedCompletionDate'
           | 'actualStartDate'
@@ -861,9 +799,20 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
       >
     ) => {
       setState((prev) => {
-        const nextAssignments = prev.assignments.map((a) =>
-          a.id === assignmentId ? { ...a, ...patch } : a
-        );
+        const nextAssignments = prev.assignments.map((a): Assignment => {
+          if (a.id !== assignmentId) return a;
+          const next = { ...a, ...patch };
+          if (patch.status === 'paused') {
+            return { ...next, workProgressDate: undefined, scheduledStartDate: undefined, expectedCompletionDate: undefined };
+          }
+          if (a.status === 'ready_for_next' && (patch.remainingHours ?? 0) > 0) {
+            return { ...next, status: 'queued', workProgressDate: undefined, scheduledStartDate: undefined };
+          }
+          if (a.status === 'in_progress' && patch.actualStartDate && patch.actualStartDate !== a.actualStartDate) {
+            return { ...next, scheduledStartDate: patch.actualStartDate };
+          }
+          return next;
+        });
         return { ...prev, assignments: nextAssignments };
       });
     },
@@ -1383,6 +1332,7 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
         dismissToast,
         createProject,
         updateProject,
+        updateProjectChecklist,
         changeProjectPriority,
         pauseProject,
         resumeProject,
@@ -1394,7 +1344,6 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
         reassignAssignment,
         removeAssignment,
         moveQueueItem,
-        sortEmployeeQueueByPriority,
         updateAssignment,
         markAssignmentCompleted,
         moveAssignmentBetweenEmployees,

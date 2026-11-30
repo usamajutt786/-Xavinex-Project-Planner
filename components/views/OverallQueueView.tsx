@@ -82,7 +82,8 @@ function QueueStatus({ project, forecast, targetDate }: QueueEntry) {
     (assignments.length > 0 && assignments.every((item) => item.status === 'paused'));
   const needsOwner = forecast.isUnassigned || project.currentStage === 'locked';
   const inProgress = assignments.some((item) => item.status === 'in_progress');
-  const queued = assignments.some((item) => item.status === 'queued' || item.status === 'ready_for_next');
+  const queued = assignments.some((item) => item.status === 'queued');
+  const ready = assignments.length > 0 && assignments.every((item) => item.status === 'ready_for_next');
 
   if (paused) return <span className="text-xs font-medium text-amber-700 dark:text-amber-300">On hold</span>;
   if (needsOwner) return <span className="text-xs font-medium text-amber-700 dark:text-amber-300">Awaiting assignment</span>;
@@ -91,6 +92,7 @@ function QueueStatus({ project, forecast, targetDate }: QueueEntry) {
     return <span className={`text-xs ${status.textClass}`}>{maintenance.status === 'active' ? 'Active coverage' : status.label}</span>;
   }
   if (inProgress) return <span className="text-xs font-medium text-brand-link dark:text-brand-light-blue">In progress</span>;
+  if (ready) return <span className="text-xs text-slate-500 dark:text-slate-400">Ready for next stage</span>;
   return <span className="text-xs text-slate-500 dark:text-slate-400">{queued ? 'Queued' : targetDate ? 'Scheduled' : 'No date scheduled'}</span>;
 }
 

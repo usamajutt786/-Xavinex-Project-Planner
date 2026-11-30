@@ -8,7 +8,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Flag, Wrench, X } from
 import { useOperations } from '../../context/OperationsContext';
 import { ASSIGNMENT_STATUS_LABEL, CATEGORY_META, PRIORITY_META, STAGE_META, formatShortDate } from '../../lib/theme-helpers';
 import type { EmployeeCategory, LifecycleStage, ScheduledAssignment } from '../../lib/types';
-import { departments, departmentStyle, field, nextOpenDate, panel, PlanningBanner, secondaryButton, StaffAvatar, staffStatus, StaffStatus } from './PlanningUI';
+import { departments, departmentStyle, field, panel, PlanningBanner, secondaryButton, StaffAvatar, staffStatus, StaffStatus } from './PlanningUI';
 
 const ranges = [
   { id: 'week', label: 'Weekly', days: 10, step: 7, width: 74 },
@@ -25,7 +25,6 @@ type TimelineBlock = {
   end: string;
   stage: LifecycleStage;
   onOpen: () => void;
-  paused?: boolean;
   queued?: boolean;
   overdue?: boolean;
 };
@@ -81,6 +80,7 @@ export default function TimelineCalendar() {
   const windowEnd = timelineDays[timelineDays.length - 1].iso;
   const activeProjects = state.projects.filter((project) => project.overallStatus !== 'archived' && project.currentStage !== 'completed');
   const projectNames = new Map(state.projects.map((project) => [project.id, project.name]));
+  const selectedForecast = schedule.projectForecasts[projectFilter];
   const matchesProject = (projectId: string) => projectFilter === 'all' || projectFilter === projectId;
   const employees = state.employees.filter((employee) => employee.active && (departments.some((category) => canAssign(employee, category)) || Boolean(schedule.employeeSummaries[employee.id]?.allAssignments.length))
     && (deptFilter === 'all' || employee.category === deptFilter));
@@ -93,7 +93,7 @@ export default function TimelineCalendar() {
 
   const openBlockEditor = (assignment: ScheduledAssignment) => {
     setEditingBlock(assignment);
-    setDraftStart(assignment.actualStartDate || assignment.computedStartDate);
+    setDraftStart(assignment.actualStartDate ?? '');
     setDraftHours(String(assignment.remainingHours));
   };
 
@@ -134,6 +134,12 @@ export default function TimelineCalendar() {
               {activeProjects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
             </select>
           </div>
+          {selectedForecast?.project.overallStatus === 'paused' && (
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              Paused · {selectedForecast.currentStageRemainingHours}h remaining
+              {selectedForecast.currentStageEndDate ? ' · Finish if resumed ' + formatShortDate(selectedForecast.currentStageEndDate) : ''}
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap gap-x-4 gap-y-2 border-y border-slate-200 bg-slate-50/70 px-4 py-2.5 text-xs text-slate-600 sm:px-5 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-300">
           {(['designing', 'development', 'qa', 'maintenance'] as const).map((stage) => (
@@ -180,18 +186,19 @@ export default function TimelineCalendar() {
                   {members.map((employee) => {
                     const summary = schedule.employeeSummaries[employee.id];
                     const availability = staffStatus(employee, summary, todayIso);
-                    const nextOpen = nextOpenDate(employee, summary?.busyUntilDate, todayIso, state.settings.holidays, state.settings.workingDays);
+                    const nextOpen = summary?.nextAvailableDate;
                     const workingDays = employee.workingDays?.length ? employee.workingDays : state.settings.workingDays;
-                    const projects = placeBlocks((summary?.allAssignments ?? []).filter((assignment) => matchesProject(assignment.projectId)).map((assignment) => ({
+                    const projects = placeBlocks((summary?.allAssignments ?? []).filter((assignment) => matchesProject(assignment.projectId) && (assignment.status === 'queued' || assignment.status === 'in_progress')).map((assignment) => ({
                       id: assignment.id,
                       label: assignment.project.name,
                       details: STAGE_META[assignment.stage].label + ' · ' + ASSIGNMENT_STATUS_LABEL[assignment.status] + ' · ' + PRIORITY_META[assignment.project.priority].label + ' priority · ' + assignment.remainingHours + 'h remaining'
-                        + (assignment.expectedCompletionDate ? ' · Expected ' + formatShortDate(assignment.expectedCompletionDate) : ''),
+                        + (assignment.expectedCompletionDate ? ' · Original expected finish ' + formatShortDate(assignment.expectedCompletionDate) : '')
+                        + (assignment.remainingWorkStartDate === assignment.computedEndDate
+                          ? ` · Workday hours ${assignment.firstDayStartHour}–${assignment.lastDayEndHour}` : ''),
                       start: assignment.computedStartDate,
                       end: assignment.computedEndDate,
                       stage: assignment.stage,
-                      paused: assignment.status === 'paused' || assignment.project.overallStatus === 'paused',
-                      queued: assignment.status === 'queued' || assignment.status === 'ready_for_next',
+                      queued: assignment.status === 'queued',
                       overdue: assignment.isOverdue,
                       onOpen: () => openBlockEditor(assignment),
                     })), windowStart, windowEnd);
@@ -244,7 +251,7 @@ export default function TimelineCalendar() {
                                   top: 6 + (isCoverage ? projects.laneCount * 34 + block.lane * 29 : block.lane * 34),
                                   backgroundImage: isCoverage ? 'repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--color-brand-dark-blue) 12%, transparent) 5px 7px)' : undefined,
                                 }}
-                                className={'absolute flex items-center gap-1.5 overflow-hidden rounded-md border px-1.5 text-left text-xs font-bold shadow-xs transition hover:brightness-95 dark:hover:brightness-125 ' + (isCoverage ? 'h-6 border-dashed ' : 'h-7 ') + (block.paused ? 'border-dashed border-slate-300 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300' : meta.surface + ' ' + meta.text + ' ' + meta.border)}
+                                className={'absolute flex items-center gap-1.5 overflow-hidden rounded-md border px-1.5 text-left text-xs font-bold shadow-xs transition hover:brightness-95 dark:hover:brightness-125 ' + (isCoverage ? 'h-6 border-dashed ' : 'h-7 ') + meta.surface + ' ' + meta.text + ' ' + meta.border}
                               >
                                 {isCoverage ? <Wrench aria-hidden="true" className="size-3 shrink-0" /> : block.overdue ? <Flag aria-hidden="true" className="size-3 shrink-0 text-red-600 dark:text-red-400" /> : block.queued ? <Clock3 aria-hidden="true" className="size-3 shrink-0" /> : <span aria-hidden="true" className={'size-1.5 shrink-0 rounded-full ' + meta.dot} />}
                                 <span className={width < 44 ? 'sr-only' : 'truncate'}>{block.label}</span>
@@ -289,7 +296,7 @@ export default function TimelineCalendar() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label htmlFor="timeline-start" className="block text-[11px] text-slate-500 mb-1">
-                  Start Date
+                  Start date override
                 </label>
                 <input
                   id="timeline-start"
@@ -306,7 +313,8 @@ export default function TimelineCalendar() {
                 <input
                   id="timeline-hours"
                   type="number"
-                  min="1"
+                  min="0"
+                  step="0.01"
                   value={draftHours}
                   onChange={(e) => setDraftHours(e.target.value)}
                   className="w-full h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono tabular-nums"
@@ -334,13 +342,12 @@ export default function TimelineCalendar() {
                 </button>
                 <button
                   onClick={() => {
+                    const actualStartDate = draftStart || undefined;
+                    const remainingHours = draftHours === '' ? editingBlock.remainingHours : Number(draftHours);
+                    if (!Number.isFinite(remainingHours) || remainingHours < 0 || remainingHours > 1000000) return;
                     updateAssignment(editingBlock.id, {
-                      actualStartDate: draftStart || undefined,
-                      remainingHours: Math.max(
-                        1,
-                        parseFloat(draftHours) || editingBlock.remainingHours
-                      ),
-                      expectedCompletionDate: undefined,
+                      ...(actualStartDate !== editingBlock.actualStartDate && { actualStartDate }),
+                      ...(remainingHours !== editingBlock.remainingHours && { remainingHours, expectedCompletionDate: undefined }),
                     });
                     setEditingBlock(null);
                   }}

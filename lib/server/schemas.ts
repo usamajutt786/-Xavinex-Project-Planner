@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { arrangements, isoDate, isoMonth, simplePaymentMethods } from '../payroll';
 import { employeeRoles } from '../employee-roles';
+import { checklistLabelIsSafe, checklistLabelMaxLength, storedChecklistIds } from '../project-checklists';
 
 export const id = z.string().regex(/^[a-zA-Z0-9_-][a-zA-Z0-9_./:-]{0,159}$/)
   .refine((value) => !['__proto__', 'prototype', 'constructor'].includes(value));
@@ -32,11 +33,22 @@ const externalLink = z.string().max(2048).refine((value) => {
   if (!value) return true;
   try { return ['https:', 'http:'].includes(new URL(value).protocol); } catch { return false; }
 });
+const projectChecklist = z.strictObject({
+  templateVersion: z.literal(2).optional(),
+  statuses: z.partialRecord(z.enum(storedChecklistIds), z.enum(['complete', 'not_applicable'])),
+  customItems: z.array(z.strictObject({
+    id: z.uuid(), category: z.enum(['business', 'design', 'technical']),
+    label: z.string().trim().min(1).max(checklistLabelMaxLength).refine(checklistLabelIsSafe),
+    status: z.enum(['pending', 'complete', 'not_applicable']),
+  })).refine((items) => new Set(items.map((item) => item.id)).size === items.length),
+});
 const project = z.strictObject({
   id, name: title, clientName: title, description: notes, lockedDate: date, expectedStartDate: date.optional(),
   targetDeliveryDate: date.optional(), priority, currentStage: stage, overallStatus: z.enum(['active', 'paused', 'archived', 'completed']),
+  pausedAt: date.optional(),
   designEstimateHours: hours, devEstimateHours: hours, qaEstimateHours: hours, defaultMaintenanceMonths: count.max(1200),
   projectManagerName: notes, externalLink: externalLink.optional(), notes, history: z.record(stage, stageEntry),
+  checklist: projectChecklist.optional(),
   isDemo: z.boolean().optional(), finalCompletionDate: date.optional(), createdAt: timestamp, updatedAt: timestamp,
 }).refine((item) => Object.entries(item.history).every(([key, value]) => key === value.stage));
 export const employee = z.strictObject({
@@ -50,6 +62,7 @@ const assignment = z.strictObject({
   status: z.enum(['queued', 'in_progress', 'paused', 'ready_for_next', 'completed']), queuePosition: count,
   estimatedHours: hours, remainingHours: hours, executionMode: z.enum(['sequential', 'parallel']),
   dailyAllocatedHours: z.number().min(0).max(24).optional(), assignedDate: date, scheduledStartDate: date.optional(),
+  workProgressDate: date.optional(),
   expectedCompletionDate: date.optional(), actualStartDate: date.optional(), actualCompletionDate: date.optional(), notes, isDemo: z.boolean().optional(),
 });
 const maintenance = z.strictObject({

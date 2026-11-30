@@ -25,6 +25,10 @@ const NAV_TITLES: Record<NavSection, { title: string; subtitle: string }> = {
     title: 'All Projects',
     subtitle: 'Complete list of projects across every lifecycle stage',
   },
+  project_checklists: {
+    title: 'Project Checklists',
+    subtitle: 'Project onboarding and internal handover',
+  },
   designing: {
     title: 'Designing',
     subtitle: 'Unassigned design projects, designer queues, and completion schedule',
@@ -64,7 +68,7 @@ const NAV_TITLES: Record<NavSection, { title: string; subtitle: string }> = {
   },
   capacity: {
     title: 'Capacity & Forecasting',
-    subtitle: 'Upcoming resource availability, department capacity, and assignment preview',
+    subtitle: 'Weekly staffing capacity, booked work, and unstaffed demand',
   },
   settings: {
     title: 'Settings',

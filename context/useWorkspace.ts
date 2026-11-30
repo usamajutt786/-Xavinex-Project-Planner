@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react';
 import { createEmptyState } from '../lib/operations-state';
-import { normalizeEmployeeQueues } from '../lib/queue-order';
+import { applyProjectScheduleTransitions, synchronizeEmployeeSchedules } from '../lib/scheduling-engine';
 import type { OperationsState } from '../lib/types';
 import { operationsPatch, type Workspace } from '../lib/workspace';
 import { requestWorkspace, WorkspaceRequestError, type WorkspaceInput } from '../lib/workspace-client';
@@ -106,13 +106,12 @@ export function useWorkspace(reportError: (message: string) => void) {
 
   const setOperations = useCallback((update: SetStateAction<OperationsState>, compensation?: Extract<WorkspaceInput, { kind: 'operations' }>['compensation']) => {
     const previous = visible.current;
-    let next = typeof update === 'function' ? update(previous) : update;
-    if (next.assignments !== previous.assignments || next.projects !== previous.projects) {
-      next = normalizeEmployeeQueues(next, committed.current?.today ?? '');
-    }
+    const next = typeof update === 'function' ? update(previous) : update;
     const patch = operationsPatch(previous, next);
     if (!compensation && Object.values(patch).every((change) => change === undefined)) return Promise.resolve(false);
-    return submit({ kind: 'operations', patch, compensation }, next);
+    const today = committed.current?.today;
+    const preview = today ? synchronizeEmployeeSchedules(applyProjectScheduleTransitions(previous, next, today), today) : next;
+    return submit({ kind: 'operations', patch, compensation }, preview);
   }, [submit]);
 
   return { workspace, state, loadError, saving: pending > 0, reload, submit, setOperations };

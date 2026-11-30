@@ -5,7 +5,6 @@ import {
   endOfWeek,
   format,
   isAfter,
-  isBefore,
   parseISO,
   startOfWeek,
 } from 'date-fns';
@@ -27,7 +26,8 @@ import type {
   ScheduledAssignment,
   StageHistoryRecord,
 } from './types';
-import { compareQueueDeadlines, isQueuedWorkVisible, moveAssignmentToEmployee, normalizeEmployeeQueues } from './queue-order';
+import { compareEmployeeQueue, compareQueueDeadlines, isQueuedWorkVisible, moveAssignmentToEmployee } from './queue-order';
+import { getStageWorkEstimate } from './project-intake';
 
 export function getTodayIso(referenceDate?: string): string {
   if (referenceDate) return referenceDate;
@@ -43,7 +43,7 @@ export function convertDurationToHours(
   const safeVal = Math.max(0, Number.isFinite(value) ? value : 0);
   switch (unit) {
     case 'hours':
-      return Math.round(safeVal * 10) / 10;
+      return Math.round(safeVal * 100) / 100;
     case 'days':
       return Math.round(safeVal * hoursPerDay * 10) / 10;
     case 'weeks':
@@ -92,23 +92,6 @@ export function isWorkingDate(
   return true;
 }
 
-export function nextWorkingDate(
-  fromIso: string,
-  workingDays: number[],
-  holidays: { date: string }[],
-  leaveDates: string[]
-): string {
-  let cursor = parseISO(fromIso);
-  for (let i = 0; i < 366; i++) {
-    const iso = format(cursor, 'yyyy-MM-dd');
-    if (isWorkingDate(iso, workingDays, holidays, leaveDates)) {
-      return iso;
-    }
-    cursor = addDays(cursor, 1);
-  }
-  return fromIso;
-}
-
 export function addWorkingHoursFromDate(
   startIso: string,
   hoursNeeded: number,
@@ -117,29 +100,10 @@ export function addWorkingHoursFromDate(
   holidays: { date: string }[],
   leaveDates: string[]
 ): { startDate: string; endDate: string } {
-  const safeDaily = Math.max(0.5, dailyCapacityHours);
-  const startDate = nextWorkingDate(startIso, workingDays, holidays, leaveDates);
-
-  if (hoursNeeded <= 0) {
-    return { startDate, endDate: startDate };
-  }
-
-  let remaining = hoursNeeded;
-  let cursor = parseISO(startDate);
-  let lastWorkDate = startDate;
-
-  for (let i = 0; i < 730 && remaining > 0.001; i++) {
-    const iso = format(cursor, 'yyyy-MM-dd');
-    if (isWorkingDate(iso, workingDays, holidays, leaveDates)) {
-      remaining -= safeDaily;
-      lastWorkDate = iso;
-    }
-    if (remaining > 0.001) {
-      cursor = addDays(cursor, 1);
-    }
-  }
-
-  return { startDate, endDate: lastWorkDate };
+  const calendar = workCalendar(workingDays, dailyCapacityHours, holidays, leaveDates, []);
+  const { start, end } = calendar.work(startIso, hoursNeeded);
+  const startDate = start ?? calendar.nextWorkDate(startIso) ?? startIso;
+  return { startDate, endDate: end ?? startDate };
 }
 
 export function computeRecordReservedWeeklyHours(record: MaintenanceRecord): number {
@@ -196,7 +160,7 @@ export function applyAutomaticMaintenanceExpirations(
     if (rec.status === 'completed') return rec;
 
     const project = updatedProjects.find((p) => p.id === rec.projectId);
-    if (!project || project.currentStage !== 'maintenance' || project.overallStatus === 'archived') {
+    if (!project || project.currentStage !== 'maintenance' || project.overallStatus !== 'active') {
       return rec;
     }
 
@@ -261,22 +225,228 @@ export interface ComputedScheduleData {
   notifications: MaintenanceNotification[];
 }
 
+function dayAfter(date: string) {
+  return format(addDays(parseISO(date), 1), 'yyyy-MM-dd');
+}
+
+function later(left: string, right?: string) {
+  return right && right > left ? right : left;
+}
+
+export function applyProjectScheduleTransitions(previous: OperationsState, next: OperationsState, today: string): OperationsState {
+  const prior = new Map(previous.projects.map((project) => [project.id, project]));
+  const pausing = new Set<string>();
+  const resuming = new Map<string, number>();
+  const legacyResuming = new Set<string>();
+  const projects = next.projects.map((project) => {
+    const old = prior.get(project.id);
+    if (old?.overallStatus === 'active' && project.overallStatus === 'paused') {
+      pausing.add(project.id);
+      return { ...project, pausedAt: today };
+    }
+    if (old?.overallStatus === 'paused' && project.overallStatus === 'active') {
+      resuming.set(project.id, old.pausedAt ? Math.max(0, differenceInCalendarDays(today, old.pausedAt)) : 0);
+      if (!old.pausedAt) legacyResuming.add(project.id);
+      return { ...project, pausedAt: undefined };
+    }
+    return project;
+  });
+  if (!pausing.size && !resuming.size) return next;
+  return {
+    ...next,
+    projects,
+    assignments: next.assignments.map((assignment) => {
+      if (assignment.remainingHours <= 0 || assignment.status === 'completed') return assignment;
+      if (pausing.has(assignment.projectId) && assignment.status !== 'paused') {
+        return { ...assignment, status: 'queued', workProgressDate: undefined,
+          scheduledStartDate: undefined, expectedCompletionDate: undefined };
+      }
+      return legacyResuming.has(assignment.projectId) && assignment.status === 'paused'
+        ? { ...assignment, status: 'queued' } : assignment;
+    }),
+    maintenanceRecords: next.maintenanceRecords.map((record) => {
+      const pausedDays = resuming.get(record.projectId);
+      return pausedDays && record.status !== 'completed'
+        ? { ...record, endDate: format(addDays(record.endDate, pausedDays), 'yyyy-MM-dd') } : record;
+    }),
+  };
+}
+
+const lastScheduleDate = '9999-12-31';
+const workUnitsPerHour = 1_000_000;
+
+function workCalendar(days: number[], baseHours: number, holidays: { date: string }[], leaveDates: string[], maintenance: MaintenanceRecord[]) {
+  const blocked = new Set([...holidays.map(({ date }) => date), ...leaveDates]);
+  const commitments = maintenance.map((record) => ({ record, hours: computeRecordReservedWeeklyHours(record) }));
+  const lastException = [...blocked, ...commitments.map(({ record }) => record.endDate)].sort().at(-1) ?? '';
+  const reserved = (date: string) => commitments.reduce((total, { record, hours }) =>
+    total + (record.startDate <= date && date <= record.endDate ? hours : 0), 0);
+  const dailyHours = (date: string) => Math.max(0, Math.round((Math.max(0.01, baseHours) - reserved(date) / days.length) * 100) / 100);
+  const isWorking = (date: string) => days.includes(parseISO(date).getDay()) && !blocked.has(date);
+  const capacity = (date: string) => isWorking(date) ? dailyHours(date) : 0;
+  const scheduledHours = (date: string) => isWorking(date) ? Math.round(Math.max(0.01, baseHours) * 100) / 100 : 0;
+  function nextWorkDate(from: string): string | undefined {
+    for (let date = from; date <= lastScheduleDate; date = dayAfter(date)) {
+      if (capacity(date)) return date;
+      if (date === lastScheduleDate) return undefined;
+    }
+  }
+
+  function work(from: string, hours: number, before?: string, usedHours = 0) {
+    let start: string | undefined;
+    let end: string | undefined;
+    let startHour = 0;
+    let endHour = 0;
+    let remaining = hours > 0 ? Math.max(1, Math.round(hours * workUnitsPerHour)) : 0;
+    let date = from;
+    while (remaining > 0 && date <= lastScheduleDate && (!before || date < before)) {
+      const daily = Math.round(capacity(date) * workUnitsPerHour);
+      const used = date === from ? Math.round(usedHours * workUnitsPerHour) : 0;
+      const available = daily - used;
+      if (available > 0) {
+        if (!start) startHour = used / workUnitsPerHour;
+        start ??= date;
+        end = date;
+        const spent = Math.min(remaining, available);
+        endHour = (used + spent) / workUnitsPerHour;
+        remaining -= spent;
+        if (!before && date > lastException && remaining > 0) {
+          const daysLeft = differenceInCalendarDays(lastScheduleDate, date);
+          const fullWeeks = Math.min(Math.floor(daysLeft / 7), Math.floor((Math.ceil(remaining / daily) - 1) / days.length));
+          if (fullWeeks > 0) {
+            date = format(addDays(parseISO(date), fullWeeks * 7), 'yyyy-MM-dd');
+            remaining -= fullWeeks * days.length * daily;
+            end = date;
+          }
+        }
+      }
+      if (date === lastScheduleDate) break;
+      if (remaining > 0) date = dayAfter(date);
+    }
+    return { start, end, startHour, endHour, remaining: start ? remaining / workUnitsPerHour : hours };
+  }
+
+  return { capacity, dailyHours, nextWorkDate, reserved, scheduledHours, work };
+}
+
+export function employeeWorkCalendar(settings: CompanySettings, employee: Employee, maintenance: MaintenanceRecord[]) {
+  return workCalendar(employee.workingDays?.length ? employee.workingDays : settings.workingDays,
+    employee.workingHoursPerDay || settings.defaultDailyWorkingHours,
+    settings.holidays, employee.leaveDates, maintenance.filter((record) => !record.onHold));
+}
+
+function assignmentEarliestDate(assignment: Assignment, project: Project, employee: Employee, date: string) {
+  return later(later(later(date, employee.availabilityDate), assignment.assignedDate),
+    assignment.actualStartDate ?? project.expectedStartDate);
+}
+
+function assignmentsByEmployee(assignments: Assignment[], projects: Map<string, Project>) {
+  const queues = new Map<string, { assignment: Assignment; project: Project }[]>();
+  for (const assignment of assignments) {
+    const project = projects.get(assignment.projectId);
+    if (!isQueuedWorkVisible(assignment, project)) continue;
+    const queue = queues.get(assignment.employeeId) ?? [];
+    queue.push({ assignment, project });
+    queues.set(assignment.employeeId, queue);
+  }
+  return queues;
+}
+
+export function synchronizeEmployeeSchedules(state: OperationsState, today: string): OperationsState {
+  const projects = new Map(state.projects.map((project) => [project.id, project]));
+  const queues = assignmentsByEmployee(state.assignments, projects);
+  const changes = new Map<string, Assignment>();
+  for (const employee of state.employees) {
+    const queue = queues.get(employee.id);
+    if (!queue?.length) continue;
+    queue.sort((left, right) => compareEmployeeQueue(left.assignment, left.project, right.assignment, right.project));
+
+    const calendar = employeeWorkCalendar(state.settings, employee, state.maintenanceRecords.filter((record) =>
+      record.developerIds.includes(employee.id) &&
+      projects.get(record.projectId)?.overallStatus === 'active' &&
+      projects.get(record.projectId)?.currentStage === 'maintenance' && record.status !== 'completed'));
+    let cursor = queue[0].assignment.status === 'in_progress'
+      ? queue[0].assignment.workProgressDate ?? today : today;
+    let cursorUsedHours = 0;
+    let hasActive = false;
+
+    const updated = queue.map(({ assignment, project }) => {
+      const paused = assignment.status === 'paused' || project.overallStatus === 'paused';
+      let { remainingHours, actualStartDate, scheduledStartDate, workProgressDate } = assignment;
+      let status: Assignment['status'] = 'queued';
+      if (remainingHours <= 0) {
+        status = 'ready_for_next';
+        scheduledStartDate ??= actualStartDate ?? assignment.assignedDate;
+      } else if (paused) {
+        status = assignment.status === 'paused' ? 'paused' : 'queued';
+        workProgressDate = undefined;
+      } else if (employee.active && !hasActive) {
+        const from = assignmentEarliestDate(assignment, project, employee, cursor);
+        // Only closed working dates count. The current date belongs to the assignment that ends it active.
+        const elapsed = calendar.work(from, remainingHours, today, from === cursor ? cursorUsedHours : 0);
+        remainingHours = elapsed.remaining;
+        if (elapsed.start || (from <= today && calendar.capacity(today) > 0) ||
+            (assignment.status === 'in_progress' && assignment.workProgressDate && assignmentEarliestDate(assignment, project, employee, today) === today)) {
+          const start = elapsed.start ?? today;
+          scheduledStartDate ??= assignment === queue[0].assignment && assignment.status === 'in_progress'
+            ? actualStartDate ?? start : start;
+          actualStartDate ??= start;
+          status = remainingHours === 0 ? 'ready_for_next' : 'in_progress';
+          workProgressDate = status === 'ready_for_next' && elapsed.end ? dayAfter(elapsed.end) : later(today, assignment.workProgressDate);
+          if (status === 'ready_for_next' && elapsed.end) {
+            cursor = elapsed.end;
+            cursorUsedHours = elapsed.endHour;
+          } else {
+            hasActive = true;
+          }
+        } else {
+          hasActive = from <= today;
+          workProgressDate = undefined;
+        }
+      } else {
+        workProgressDate = undefined;
+      }
+      if (status === 'queued') scheduledStartDate = undefined;
+
+      const next = assignment.status !== status ||
+          assignment.remainingHours !== remainingHours || assignment.workProgressDate !== workProgressDate ||
+          assignment.scheduledStartDate !== scheduledStartDate || assignment.actualStartDate !== actualStartDate ||
+          assignment.executionMode !== 'sequential' || assignment.dailyAllocatedHours !== undefined
+        ? { ...assignment, status, remainingHours, actualStartDate, scheduledStartDate, workProgressDate,
+          executionMode: 'sequential' as const, dailyAllocatedHours: undefined }
+        : assignment;
+      return { next, assignment, project };
+    });
+    updated.sort((left, right) => compareEmployeeQueue(left.next, left.project, right.next, right.project));
+    updated.forEach(({ next, assignment }, index) => {
+      const queuePosition = index + 1;
+      if (next.queuePosition !== queuePosition) changes.set(next.id, { ...next, queuePosition });
+      else if (next !== assignment) changes.set(next.id, next);
+    });
+  }
+  return changes.size ? { ...state, assignments: state.assignments.map((item) => changes.get(item.id) ?? item) } : state;
+}
+
 export function computeFullSchedule(
   state: OperationsState,
   referenceDateIso?: string
 ): ComputedScheduleData {
   const todayIso = getTodayIso(referenceDateIso);
+  state = synchronizeEmployeeSchedules(state, todayIso);
   const { employees, projects, assignments, maintenanceRecords, settings } = state;
 
   const projectMap = new Map<string, Project>();
   projects.forEach((p) => projectMap.set(p.id, p));
+  const queues = assignmentsByEmployee(assignments, projectMap);
 
   const employeeMap = new Map<string, Employee>();
   employees.forEach((e) => employeeMap.set(e.id, e));
 
   const activeMaintenanceByProject = new Map<string, MaintenanceRecord>();
   maintenanceRecords.forEach((rec) => {
-    const liveStatus = computeMaintenanceLiveStatus(rec, settings, todayIso);
+    const project = projectMap.get(rec.projectId);
+    const statusDate = project?.overallStatus === 'paused' ? project.pausedAt ?? todayIso : todayIso;
+    const liveStatus = computeMaintenanceLiveStatus(rec, settings, statusDate);
     const normalized: MaintenanceRecord = { ...rec, status: liveStatus };
     if (
       normalized.status !== 'completed' ||
@@ -290,257 +460,76 @@ export function computeFullSchedule(
   const allScheduledAssignments: ScheduledAssignment[] = [];
 
   for (const emp of employees) {
-    const empWorkingDays =
-      emp.workingDays && emp.workingDays.length > 0
-        ? emp.workingDays
-        : settings.workingDays;
-    const baseDailyHours =
-      emp.workingHoursPerDay > 0
-        ? emp.workingHoursPerDay
-        : settings.defaultDailyWorkingHours;
-
-    // Active maintenance records involving this employee
-    const empMaintenance = maintenanceRecords
-      .map((rec) => ({
-        ...rec,
-        status: computeMaintenanceLiveStatus(rec, settings, todayIso),
-      }))
-      .filter(
-        (rec) =>
-          rec.developerIds.includes(emp.id) &&
-          rec.status !== 'completed' &&
-          rec.status !== 'expired' &&
-          projectMap.get(rec.projectId)?.currentStage === 'maintenance'
-      )
+    const commitments = maintenanceRecords.filter((record) => {
+      const project = projectMap.get(record.projectId);
+      return record.developerIds.includes(emp.id) && record.status !== 'completed' &&
+        project?.overallStatus === 'active' && project.currentStage === 'maintenance';
+    });
+    const empMaintenance = commitments
+      .filter((record) => record.endDate >= todayIso)
+      .map((record) => ({ ...record, status: computeMaintenanceLiveStatus(record, settings, todayIso) }))
       .sort((a, b) => compareQueueDeadlines(a.endDate, b.endDate));
+    const calendar = employeeWorkCalendar(settings, emp, commitments);
+    const availableDailyDevHours = calendar.dailyHours(todayIso);
+    const empAssignments = (queues.get(emp.id) ?? []).sort((a, b) => a.assignment.queuePosition - b.assignment.queuePosition);
 
-    const weeklyMaintHours = empMaintenance.reduce(
-      (sum, rec) => sum + computeRecordReservedWeeklyHours(rec),
-      0
-    );
-    const dailyMaintDeduction =
-      weeklyMaintHours / Math.max(1, empWorkingDays.length);
-    const availableDailyDevHours = Math.max(
-      1,
-      Math.round((baseDailyHours - dailyMaintDeduction) * 100) / 100
-    );
-
-    const empRawAssignments = assignments
-      .filter((a) => a.employeeId === emp.id && isQueuedWorkVisible(a, projectMap.get(a.projectId)))
-      .sort((a, b) => a.queuePosition - b.queuePosition);
-
-    const earliestStartBase =
-      emp.availabilityDate && isAfter(parseISO(emp.availabilityDate), parseISO(todayIso))
-        ? emp.availabilityDate
-        : todayIso;
-
-    // Split non-paused vs paused
-    const schedulable = empRawAssignments.filter((a) => {
-      const proj = projectMap.get(a.projectId);
-      return a.status !== 'paused' && proj?.overallStatus !== 'paused';
-    });
-
-    const parallelActives = schedulable.filter(
-      (a) => a.executionMode === 'parallel' && a.status === 'in_progress'
-    );
-
-    const parallelDailyHoursSum = parallelActives.reduce(
-      (sum, a) => sum + (a.dailyAllocatedHours || availableDailyDevHours),
-      0
-    );
-    const parallelOverCapacity =
-      parallelActives.length > 0 && parallelDailyHoursSum > availableDailyDevHours + 0.01;
-
-    const scheduledForEmp: ScheduledAssignment[] = [];
-    let cursorIso = earliestStartBase;
-    let sawOverdueBefore = false;
-
-    // Schedule parallel active assignments concurrently first
-    let maxParallelEnd = cursorIso;
-    for (const a of parallelActives) {
-      const proj = projectMap.get(a.projectId)!;
-      const allocDaily = Math.max(
-        0.5,
-        a.dailyAllocatedHours || availableDailyDevHours
-      );
-      const startBase =
-        a.actualStartDate && !isAfter(parseISO(a.actualStartDate), parseISO(todayIso))
-          ? todayIso
-          : earliestStartBase;
-      const { endDate } = addWorkingHoursFromDate(
-        startBase,
-        a.remainingHours,
-        allocDaily,
-        empWorkingDays,
-        settings.holidays,
-        emp.leaveDates
-      );
-
-      const expectedRef = a.expectedCompletionDate || endDate;
-      const isOverdue = Boolean(
-        a.expectedCompletionDate &&
-          isBefore(parseISO(a.expectedCompletionDate), parseISO(todayIso)) &&
-          a.status !== 'completed'
-      );
-      const finalEnd =
-        isOverdue && isBefore(parseISO(expectedRef), parseISO(todayIso))
-          ? a.expectedCompletionDate!
-          : endDate;
-
-      if (isAfter(parseISO(endDate), parseISO(maxParallelEnd))) {
-        maxParallelEnd = endDate;
-      }
-      if (isOverdue) sawOverdueBefore = true;
-
-      scheduledForEmp.push({
-        ...a,
-        project: proj,
-        employee: emp,
-        computedStartDate: a.actualStartDate || startBase,
-        computedEndDate: finalEnd,
-        effectiveDailyHours: allocDaily,
-        isOverdue,
-        impactedByOverdue: false,
-      });
-    }
-
-    if (parallelActives.length > 0) {
-      cursorIso = nextWorkingDate(
-        format(addDays(parseISO(maxParallelEnd), 1), 'yyyy-MM-dd'),
-        empWorkingDays,
-        settings.holidays,
-        emp.leaveDates
-      );
-    }
-
-    // Schedule remaining sequential assignments in queue order
-    const sequentialItems = schedulable.filter(
-      (a) => !(a.executionMode === 'parallel' && a.status === 'in_progress')
-    );
-
-    for (let idx = 0; idx < sequentialItems.length; idx++) {
-      const a = sequentialItems[idx];
-      const proj = projectMap.get(a.projectId)!;
-      const isFirstActive = idx === 0 && parallelActives.length === 0;
-
-      const isOverdue = Boolean(
-        (a.status === 'in_progress' || isFirstActive) &&
-          a.expectedCompletionDate &&
-          isBefore(parseISO(a.expectedCompletionDate), parseISO(todayIso)) &&
-          a.status !== 'completed'
-      );
-
-      const startFrom =
-        isFirstActive && a.actualStartDate && !isAfter(parseISO(a.actualStartDate), parseISO(todayIso))
-          ? todayIso
-          : cursorIso;
-
-      const { startDate, endDate } = addWorkingHoursFromDate(
-        startFrom,
-        a.remainingHours,
-        availableDailyDevHours,
-        empWorkingDays,
-        settings.holidays,
-        emp.leaveDates
-      );
-
-      const displayStart = a.actualStartDate || startDate;
-      const displayEnd =
-        isOverdue && a.expectedCompletionDate ? a.expectedCompletionDate : endDate;
-
-      const effectiveAdvanceEnd = isOverdue ? todayIso : endDate;
-      cursorIso = nextWorkingDate(
-        format(addDays(parseISO(effectiveAdvanceEnd), 1), 'yyyy-MM-dd'),
-        empWorkingDays,
-        settings.holidays,
-        emp.leaveDates
-      );
-
-      scheduledForEmp.push({
-        ...a,
-        project: proj,
-        employee: emp,
-        computedStartDate: displayStart,
-        computedEndDate: displayEnd,
-        effectiveDailyHours: availableDailyDevHours,
-        isOverdue,
-        impactedByOverdue: !isOverdue && sawOverdueBefore,
-      });
-
-      if (isOverdue) {
-        sawOverdueBefore = true;
-      }
-    }
-
-    // Include paused items at the bottom for display without consuming calendar
-    const pausedItems = empRawAssignments.filter((a) => {
-      const proj = projectMap.get(a.projectId);
-      return a.status === 'paused' || proj?.overallStatus === 'paused';
-    });
-    for (const a of pausedItems) {
-      const proj = projectMap.get(a.projectId)!;
-      scheduledForEmp.push({
-        ...a,
-        project: proj,
-        employee: emp,
-        computedStartDate: a.scheduledStartDate || todayIso,
-        computedEndDate: a.expectedCompletionDate || todayIso,
-        effectiveDailyHours: availableDailyDevHours,
-        isOverdue: false,
-        impactedByOverdue: false,
-      });
-    }
-
-    // Sort back by queuePosition
-    scheduledForEmp.sort((a, b) => a.queuePosition - b.queuePosition);
-    allScheduledAssignments.push(...scheduledForEmp);
-
-    const activeAssignments = scheduledForEmp.filter(
-      (a) => a.status === 'in_progress'
-    );
-    const queuedAssignments = scheduledForEmp.filter(
-      (a) => a.status === 'queued' || a.status === 'ready_for_next'
-    );
-
-    const nonPausedScheduled = scheduledForEmp.filter(
-      (a) => a.status !== 'paused' && a.project.overallStatus !== 'paused'
-    );
-    const totalRemainingHours = nonPausedScheduled.reduce(
-      (sum, a) => sum + a.remainingHours,
-      0
-    );
-    const totalQueueDays =
-      Math.round((totalRemainingHours / Math.max(1, availableDailyDevHours)) * 10) / 10;
-
-    let currentProjectCompletionDate: string | undefined;
-    if (activeAssignments.length > 0) {
-      const sortedEnds = activeAssignments
-        .map((a) => a.computedEndDate)
-        .sort();
-      currentProjectCompletionDate = sortedEnds[0];
-    } else if (queuedAssignments.length > 0) {
-      currentProjectCompletionDate = queuedAssignments[0].computedEndDate;
-    }
-
+    let cursor = todayIso;
+    let cursorUsedHours = 0;
     let busyUntilDate: string | undefined;
-    if (nonPausedScheduled.length > 0) {
-      const sortedAllEnds = nonPausedScheduled
-        .map((a) => a.computedEndDate)
-        .sort();
-      busyUntilDate = sortedAllEnds[sortedAllEnds.length - 1];
-    }
+    let hasOverdueBooking = false;
+    const booked: ScheduledAssignment[] = [];
+    const scheduledForEmp = empAssignments.map(({ assignment: a, project }): ScheduledAssignment => {
+      const paused = a.status === 'paused' || project.overallStatus === 'paused';
+      const ready = a.status === 'ready_for_next';
+      let forecastCursor = cursor;
+      let forecastUsedHours = cursorUsedHours;
+      if (paused) {
+        const resumed = { ...a, status: 'queued' as const };
+        const activeProject = { ...project, overallStatus: 'active' as const };
+        forecastCursor = todayIso;
+        forecastUsedHours = 0;
+        for (const item of booked) {
+          if (compareEmployeeQueue(item, item.project, resumed, activeProject) > 0) break;
+          forecastCursor = item.computedEndDate;
+          forecastUsedHours = item.lastDayEndHour;
+        }
+      }
+      const earliest = assignmentEarliestDate(a, project, emp, later(forecastCursor, a.workProgressDate));
+      const window = ready ? undefined : calendar.work(earliest, a.remainingHours, undefined, earliest === forecastCursor ? forecastUsedHours : 0);
+      const accountedEnd = a.workProgressDate && format(addDays(parseISO(a.workProgressDate), -1), 'yyyy-MM-dd');
+      const computedStartDate = (a.status === 'in_progress' || ready ? a.scheduledStartDate : undefined)
+        ?? window?.start ?? earliest;
+      const computedEndDate = window?.end ?? (ready ? accountedEnd : undefined) ?? computedStartDate;
+      const deadline = a.expectedCompletionDate ?? project.targetDeliveryDate;
+      const result: ScheduledAssignment = {
+        ...a, status: paused && !ready ? 'paused' : a.status, project, employee: emp, computedStartDate, computedEndDate,
+        remainingWorkStartDate: window?.start, firstDayStartHour: window?.startHour ?? 0, lastDayEndHour: window?.endHour ?? 0,
+        effectiveDailyHours: calendar.dailyHours(window?.start ?? earliest),
+        isOverdue: Boolean(!paused && !ready && deadline && deadline < todayIso),
+        impactedByOverdue: !paused && !ready && hasOverdueBooking,
+      };
+      if (!paused && !ready && emp.active) {
+        booked.push(result);
+        hasOverdueBooking ||= result.isOverdue;
+        busyUntilDate = computedEndDate;
+        cursor = computedEndDate;
+        cursorUsedHours = result.lastDayEndHour;
+      }
+      return result;
+    });
 
+    allScheduledAssignments.push(...scheduledForEmp);
+    const activeAssignments = scheduledForEmp.filter((a) => a.status === 'in_progress');
+    const queuedAssignments = scheduledForEmp.filter((a) => a.status === 'queued');
+    const totalRemainingHours = Math.round(scheduledForEmp.reduce((sum, a) => sum + a.remainingHours, 0) * 100) / 100;
+    const totalQueueDays = Math.round((totalRemainingHours / (availableDailyDevHours || emp.workingHoursPerDay)) * 10) / 10;
+    const dateAfterQueue = cursorUsedHours >= calendar.capacity(cursor) && cursor !== lastScheduleDate ? dayAfter(cursor) : cursor;
+    const nextAvailableDate = emp.active && (cursor !== lastScheduleDate || cursorUsedHours < calendar.capacity(cursor))
+      ? calendar.nextWorkDate(later(dateAfterQueue, emp.availabilityDate)) : undefined;
     const isOnLeaveToday = emp.leaveDates.includes(todayIso);
-    let status: EmployeeScheduleSummary['status'] = 'available';
-    if (!emp.active) {
-      status = 'inactive';
-    } else if (isOnLeaveToday) {
-      status = 'on_leave';
-    } else if (parallelOverCapacity) {
-      status = 'overloaded';
-    } else if (nonPausedScheduled.length > 0) {
-      status = 'busy';
-    }
+    const status: EmployeeScheduleSummary['status'] = !emp.active ? 'inactive'
+      : isOnLeaveToday ? 'on_leave'
+      : activeAssignments.length || calendar.dailyHours(todayIso) === 0 ? 'busy' : 'available';
 
     employeeSummaries[emp.id] = {
       employee: emp,
@@ -550,15 +539,14 @@ export function computeFullSchedule(
       allAssignments: scheduledForEmp,
       activeMaintenance: empMaintenance,
       currentProjectNames: activeAssignments.map((a) => a.project.name),
-      currentProjectCompletionDate,
+      currentProjectCompletionDate: (activeAssignments[0] ?? queuedAssignments[0])?.computedEndDate,
       busyUntilDate,
+      nextAvailableDate,
       totalRemainingHours,
       totalQueueDays,
-      parallelDailyHoursSum,
-      parallelOverCapacity,
-      weeklyMaintenanceHoursReserved: Math.round(weeklyMaintHours * 10) / 10,
+      weeklyMaintenanceHoursReserved: Math.round(calendar.reserved(todayIso) * 10) / 10,
       availableDailyDevHours,
-      isAvailableToday: status === 'available',
+      isAvailableToday: status === 'available' && calendar.capacity(todayIso) > 0 && (!emp.availabilityDate || emp.availabilityDate <= todayIso),
     };
   }
 
@@ -579,6 +567,9 @@ export function computeFullSchedule(
       : [];
 
     const activeMaint = activeMaintenanceByProject.get(project.id);
+    const maintenanceStatusDate = project.overallStatus === 'paused' ? project.pausedAt ?? todayIso : todayIso;
+    const maintenanceEndIfResumed = activeMaint && format(addDays(activeMaint.endDate,
+      Math.max(0, differenceInCalendarDays(todayIso, maintenanceStatusDate))), 'yyyy-MM-dd');
 
     let assignedEmployees: Employee[] = [];
     if (stageOp) {
@@ -606,13 +597,18 @@ export function computeFullSchedule(
 
     const isUnassigned = stageOp !== null && stageAssignments.length === 0;
     const unassignedStage = stageOp && isUnassigned ? project.history[stageOp] : undefined;
+    const unassignedHours = stageOp && isUnassigned ? getStageWorkEstimate(project, stageOp) : 0;
+    const unassignedWindow = unassignedHours > 0 ? addWorkingHoursFromDate(
+      later(todayIso, unassignedStage?.actualStartDate ?? project.expectedStartDate), unassignedHours,
+      settings.defaultDailyWorkingHours, settings.workingDays, settings.holidays, []
+    ) : undefined;
 
     const currentStageStartDate =
       stageAssignments.length > 0
         ? stageAssignments.map((a) => a.computedStartDate).sort()[0]
         : project.currentStage === 'maintenance'
         ? activeMaint?.startDate
-        : unassignedStage?.actualStartDate;
+        : unassignedStage?.actualStartDate ?? unassignedWindow?.startDate;
 
     const currentStageEndDate =
       stageAssignments.length > 0
@@ -621,18 +617,18 @@ export function computeFullSchedule(
             .sort()
             .slice(-1)[0]
         : project.currentStage === 'maintenance'
-        ? activeMaint?.endDate
-        : unassignedStage?.expectedCompletionDate ?? project.finalCompletionDate;
+        ? maintenanceEndIfResumed
+        : unassignedWindow?.endDate ?? unassignedStage?.expectedCompletionDate ?? project.finalCompletionDate;
 
     const currentStageRemainingHours =
       stageAssignments.length > 0
         ? stageAssignments.reduce((s, a) => s + a.remainingHours, 0)
         : project.currentStage === 'locked'
         ? project.designEstimateHours + project.devEstimateHours + project.qaEstimateHours
-        : (activeMaint?.remainingWorkloadAsOfDate ? activeMaint.totalEstimatedHours : unassignedStage?.remainingHours) ?? 0;
+        : activeMaint?.remainingWorkloadAsOfDate ? activeMaint.totalEstimatedHours ?? 0 : unassignedHours;
 
     const isOverdue = stageAssignments.some((a) => a.isOverdue)
-      || Boolean(unassignedStage?.expectedCompletionDate && unassignedStage.expectedCompletionDate < todayIso);
+      || Boolean(project.overallStatus !== 'paused' && unassignedStage?.expectedCompletionDate && unassignedStage.expectedCompletionDate < todayIso);
     const hasScheduleImpact = stageAssignments.some(
       (a) => a.isOverdue || a.impactedByOverdue
     );
@@ -683,7 +679,7 @@ export function computeFullSchedule(
         forecastOverallDeliveryDate = baseEnd;
       }
     } else if (project.currentStage === 'locked') {
-      const start = project.expectedStartDate || todayIso;
+      const start = later(todayIso, project.expectedStartDate);
       const totalHrs =
         project.designEstimateHours + project.devEstimateHours + project.qaEstimateHours;
       if (totalHrs > 0) {
@@ -715,14 +711,14 @@ export function computeFullSchedule(
         Math.min(
           maintenanceTotalDays,
           differenceInCalendarDays(
-            parseISO(todayIso),
+            parseISO(maintenanceStatusDate),
             parseISO(activeMaint.startDate)
           )
         )
       );
       maintenanceRemainingDays = differenceInCalendarDays(
         parseISO(activeMaint.endDate),
-        parseISO(todayIso)
+        parseISO(maintenanceStatusDate)
       );
     }
 
@@ -748,7 +744,7 @@ export function computeFullSchedule(
   const notifications: MaintenanceNotification[] = [];
   for (const rec of maintenanceRecords) {
     const project = projectMap.get(rec.projectId);
-    if (!project) continue;
+    if (!project || project.overallStatus === 'paused') continue;
     const liveStatus = computeMaintenanceLiveStatus(rec, settings, todayIso);
     const daysLeft = differenceInCalendarDays(
       parseISO(rec.endDate),
@@ -862,8 +858,6 @@ export function previewNewAssignment(
     projectId?: string;
     stage?: OperationalStage;
     assignmentId?: string;
-    executionMode?: 'sequential' | 'parallel';
-    dailyAllocatedHours?: number;
   },
   referenceDateIso?: string
 ): AssignmentPreviewResult | null {
@@ -902,7 +896,6 @@ export function previewNewAssignment(
         createdAt: todayIso,
         updatedAt: todayIso,
       };
-  const parallel = params.executionMode === 'parallel';
   const previewAssignment: Assignment = existing
     ? existing.employeeId === employee.id
       ? existing
@@ -912,20 +905,18 @@ export function previewNewAssignment(
         projectId: previewProject.id,
         employeeId: employee.id,
         stage,
-        status: parallel ? 'in_progress' : 'queued',
+        status: 'queued',
         queuePosition: Number.MAX_SAFE_INTEGER,
         estimatedHours: params.durationHours,
         remainingHours: params.durationHours,
-        executionMode: parallel ? 'parallel' : 'sequential',
-        dailyAllocatedHours: parallel ? params.dailyAllocatedHours || employee.workingHoursPerDay : undefined,
+        executionMode: 'sequential',
         assignedDate: todayIso,
-        actualStartDate: parallel ? todayIso : undefined,
       };
-  const revisedState = normalizeEmployeeQueues({
+  const revisedState = {
     ...state,
     projects: [...state.projects.filter((item) => item.id !== previewProject.id), previewProject],
     assignments: [...state.assignments.filter((item) => item.id !== previewAssignment.id), previewAssignment],
-  }, todayIso);
+  };
   const revisedSummary = computeFullSchedule(revisedState, todayIso).employeeSummaries[employee.id];
   const scheduled = revisedSummary.allAssignments.find((item) => item.id === previewAssignment.id);
   if (!scheduled) return null;
@@ -940,9 +931,7 @@ export function previewNewAssignment(
     expectedCompletionDate: paused ? undefined : scheduled.computedEndDate,
     currentBusyUntilDate: scheduleData.employeeSummaries[employee.id]?.busyUntilDate,
     revisedBusyUntilDate: revisedSummary.busyUntilDate,
-    parallelOverCapacityWarning: parallel && revisedSummary.parallelOverCapacity
-      ? `Parallel daily total (${revisedSummary.parallelDailyHoursSum}h/day) exceeds ${employee.name}'s ${revisedSummary.availableDailyDevHours}h/day capacity.`
-      : undefined,
+    revisedNextAvailableDate: revisedSummary.nextAvailableDate,
   };
 }
 

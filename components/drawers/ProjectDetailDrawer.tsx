@@ -176,24 +176,25 @@ export default function ProjectDetailDrawer() {
                       <span className="font-medium text-slate-900 dark:text-slate-100">
                         {a.employee?.name} · was due{' '}
                         <span className="font-mono">
-                          {formatShortDate(a.expectedCompletionDate)}
+                          {formatShortDate(a.expectedCompletionDate ?? project.targetDeliveryDate)}
                         </span>
                       </span>
                       <div className="flex items-center gap-2">
                         <label className="text-slate-500">Remaining hrs:</label>
                         <input
                           type="number"
-                          min="1"
-                          value={a.remainingHours}
-                          onChange={(e) =>
-                            updateAssignment(a.id, {
-                              remainingHours: Math.max(
-                                1,
-                                parseFloat(e.target.value) || 1
-                              ),
-                              expectedCompletionDate: undefined,
-                            })
-                          }
+                          min="0"
+                          step="0.01"
+                          key={a.remainingHours}
+                          defaultValue={a.remainingHours}
+                          onBlur={(event) => {
+                            const remainingHours = event.currentTarget.valueAsNumber;
+                            if (event.currentTarget.validity.valid && Number.isFinite(remainingHours) && remainingHours !== a.remainingHours) {
+                              updateAssignment(a.id, { remainingHours, expectedCompletionDate: undefined });
+                            } else {
+                              event.currentTarget.value = String(a.remainingHours);
+                            }
+                          }}
                           className="w-16 h-7 px-2 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono tabular-nums"
                         />
                       </div>
@@ -249,7 +250,7 @@ export default function ProjectDetailDrawer() {
 
             <div>
               <div className="text-[11px] text-slate-400">
-                Current Stage Forecast
+                {project.overallStatus === 'paused' ? 'Stage finish if resumed' : 'Current Stage Forecast'}
               </div>
               <div className="mt-1.5 font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
                 {formatShortDate(forecast?.currentStageEndDate)}
@@ -258,7 +259,7 @@ export default function ProjectDetailDrawer() {
 
             <div>
               <div className="text-[11px] text-slate-400">
-                Expected Overall Delivery
+                {project.overallStatus === 'paused' ? 'Delivery if resumed' : 'Expected Overall Delivery'}
               </div>
               <div className="mt-1.5 font-mono tabular-nums font-medium text-blue-600 dark:text-blue-400">
                 {formatShortDate(forecast?.forecastOverallDeliveryDate)}
@@ -431,9 +432,6 @@ export default function ProjectDetailDrawer() {
                       <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums mt-0.5">
                         Queue #{a.queuePosition} · {formatShortDate(a.computedStartDate)} →{' '}
                         {formatShortDate(a.computedEndDate)}
-                        {a.executionMode === 'parallel'
-                          ? ` · Parallel ${a.effectiveDailyHours}h/day`
-                          : ''}
                       </div>
                       {payrollReady && a.employee?.employmentType === 'outsourced' &&
                         <button type="button" className="mt-1 text-[11px] font-semibold text-brand-link hover:underline dark:text-brand-light-blue"
@@ -448,14 +446,12 @@ export default function ProjectDetailDrawer() {
                       </label>
                       <input
                         type="number"
-                        min="1"
+                        min="0"
+                        step="0.01"
                         value={a.estimatedHours}
                         onChange={(e) =>
                           updateAssignment(a.id, {
-                            estimatedHours: Math.max(
-                              1,
-                              parseFloat(e.target.value) || 1
-                            ),
+                            estimatedHours: Math.max(0, Number(e.target.value)),
                           })
                         }
                         className="w-14 h-7 px-1.5 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono tabular-nums"
@@ -466,15 +462,18 @@ export default function ProjectDetailDrawer() {
                       <input
                         type="number"
                         min="0"
-                        value={a.remainingHours}
-                        onChange={(e) =>
-                          updateAssignment(a.id, {
-                            remainingHours: Math.max(
-                              0,
-                              parseFloat(e.target.value) || 0
-                            ),
-                          })
-                        }
+                        max="1000000"
+                        step="0.01"
+                        key={a.remainingHours}
+                        defaultValue={a.remainingHours}
+                        onBlur={(event) => {
+                          const remainingHours = event.currentTarget.valueAsNumber;
+                          if (event.currentTarget.validity.valid && Number.isFinite(remainingHours) && remainingHours !== a.remainingHours) {
+                            updateAssignment(a.id, { remainingHours });
+                          } else {
+                            event.currentTarget.value = String(a.remainingHours);
+                          }
+                        }}
                         className="w-14 h-7 px-1.5 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono tabular-nums"
                       />
                     </div>
@@ -592,6 +591,8 @@ export default function ProjectDetailDrawer() {
                   .map((id) => empMap.get(id)?.name)
                   .filter(Boolean);
                 const isCurrent = project.currentStage === st;
+                const start = isCurrent ? forecast?.currentStageStartDate ?? entry?.actualStartDate : entry?.actualStartDate;
+                const finish = isCurrent ? forecast?.currentStageEndDate ?? entry?.expectedCompletionDate : entry?.expectedCompletionDate;
                 return (
                   <div
                     key={st}
@@ -615,13 +616,11 @@ export default function ProjectDetailDrawer() {
                         {names.length > 0 ? names.join(', ') : '—'}
                       </div>
                       <div>
-                        {entry?.actualStartDate
-                          ? `Start ${formatShortDate(entry.actualStartDate)}`
-                          : ''}
+                        {start ? `Start ${formatShortDate(start)}` : ''}
                         {entry?.actualCompletionDate
                           ? ` · Done ${formatShortDate(entry.actualCompletionDate)}`
-                          : entry?.expectedCompletionDate
-                          ? ` · Exp ${formatShortDate(entry.expectedCompletionDate)}`
+                          : finish
+                          ? ` · ${isCurrent && project.overallStatus === 'paused' ? 'If resumed' : 'Exp'} ${formatShortDate(finish)}`
                           : ''}
                       </div>
                     </div>

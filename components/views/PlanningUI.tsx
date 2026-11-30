@@ -1,9 +1,7 @@
-import { addDays, format, parseISO } from 'date-fns';
 import { ClipboardList, Code2, Palette, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { isWorkingDate, nextWorkingDate } from '../../lib/scheduling-engine';
 import { AVAILABILITY_META, formatShortDate } from '../../lib/theme-helpers';
-import type { Employee, EmployeeAvailabilityStatus, EmployeeCategory, EmployeeScheduleSummary, Holiday } from '../../lib/types';
+import type { Employee, EmployeeAvailabilityStatus, EmployeeCategory, EmployeeScheduleSummary } from '../../lib/types';
 
 export const panel = 'rounded-2xl border border-slate-200/90 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900';
 export const field = 'min-h-9 max-w-full rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200';
@@ -61,17 +59,6 @@ export function PlanningBanner({ icon: Icon, title, description, children }: {
       </div>
     </section>
   );
-}
-
-export function nextOpenDate(employee: Employee, busyUntil: string | undefined, today: string, holidays: Holiday[], defaultWorkingDays: number[]) {
-  if (!employee.active) return undefined;
-  const afterQueue = busyUntil && busyUntil >= today
-    ? format(addDays(parseISO(busyUntil), 1), 'yyyy-MM-dd')
-    : today;
-  const earliest = employee.availabilityDate && employee.availabilityDate > afterQueue ? employee.availabilityDate : afterQueue;
-  const workingDays = employee.workingDays?.length ? employee.workingDays : defaultWorkingDays;
-  const date = nextWorkingDate(earliest, workingDays, holidays, employee.leaveDates);
-  return isWorkingDate(date, workingDays, holidays, employee.leaveDates) ? date : undefined;
 }
 
 export function staffStatus(employee: Employee, summary: EmployeeScheduleSummary | undefined, today: string) {

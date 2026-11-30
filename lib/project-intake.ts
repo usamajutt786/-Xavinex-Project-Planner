@@ -36,7 +36,7 @@ function stageEstimates(input: Pick<Project, 'designEstimateHours' | 'devEstimat
 }
 
 export function getStageWorkEstimate(project: Project, stage: OperationalStage, fallback = 0) {
-  return project.history[stage].remainingHours ?? (stageEstimates(project)[stage] || fallback);
+  return project.history[stage].remainingHours ?? (stage === 'development' ? project.devEstimateHours : stageEstimates(project)[stage] || fallback);
 }
 
 function splitHours(total: number, index: number, count: number) {
@@ -72,11 +72,8 @@ export function buildProjectIntake(input: ProjectIntake, today: string, nextId: 
     stage.expectedCompletionDate = input.stageExpectedCompletionDate;
     const assignees = stage.assignedEmployeeIds;
     if (!assignees.length) stage.remainingHours = input.remainingHours;
-    const planned = stage.estimatedHours || { designing: 24, development: 40, qa: 16 }[currentStage];
     assignees.forEach((employeeId, index) => {
-      const estimatedHours = currentStage === 'development' && input.remainingHours === undefined
-        ? Math.max(4, Math.round(planned / assignees.length))
-        : splitHours(planned, index, assignees.length);
+      const estimatedHours = splitHours(stage.estimatedHours, index, assignees.length);
       assignments.push({
         id: nextId(), projectId: id, employeeId, stage: currentStage,
         status: input.actualStartDate ? 'in_progress' : 'queued',

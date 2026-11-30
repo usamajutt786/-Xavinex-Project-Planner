@@ -1,6 +1,9 @@
+import type { ProjectChecklist } from './project-checklists';
+
 export type NavSection =
   | 'dashboard'
   | 'all_projects'
+  | 'project_checklists'
   | 'designing'
   | 'development'
   | 'qa'
@@ -100,6 +103,7 @@ export interface Project {
   priority: PriorityLevel;
   currentStage: LifecycleStage;
   overallStatus: ProjectOverallStatus;
+  pausedAt?: string;
   designEstimateHours: number;
   devEstimateHours: number;
   qaEstimateHours: number;
@@ -108,6 +112,7 @@ export interface Project {
   externalLink?: string;
   notes?: string;
   history: Record<LifecycleStage, StageHistoryRecord>;
+  checklist?: ProjectChecklist;
   finalCompletionDate?: string;
   createdAt: string;
   updatedAt: string;
@@ -127,6 +132,7 @@ export interface Assignment {
   dailyAllocatedHours?: number; // used when executionMode === 'parallel'
   assignedDate: string;
   scheduledStartDate?: string;
+  workProgressDate?: string; // First date whose scheduled hours have not been deducted.
   expectedCompletionDate?: string;
   actualStartDate?: string;
   actualCompletionDate?: string;
@@ -186,6 +192,9 @@ export interface ScheduledAssignment extends Assignment {
   employee?: Employee;
   computedStartDate: string;
   computedEndDate: string;
+  remainingWorkStartDate?: string;
+  firstDayStartHour: number;
+  lastDayEndHour: number;
   effectiveDailyHours: number;
   isOverdue: boolean;
   impactedByOverdue: boolean;
@@ -201,10 +210,9 @@ export interface EmployeeScheduleSummary {
   currentProjectNames: string[];
   currentProjectCompletionDate?: string;
   busyUntilDate?: string;
+  nextAvailableDate?: string;
   totalRemainingHours: number;
   totalQueueDays: number;
-  parallelDailyHoursSum: number;
-  parallelOverCapacity: boolean;
   weeklyMaintenanceHoursReserved: number;
   availableDailyDevHours: number;
   isAvailableToday: boolean;
@@ -248,7 +256,7 @@ export interface AssignmentPreviewResult {
   expectedCompletionDate?: string;
   currentBusyUntilDate?: string;
   revisedBusyUntilDate?: string;
-  parallelOverCapacityWarning?: string;
+  revisedNextAvailableDate?: string;
 }
 
 export interface OverallQueueFilterPreset {

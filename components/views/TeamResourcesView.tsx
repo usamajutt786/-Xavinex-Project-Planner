@@ -21,7 +21,7 @@ import {
   formatShortDate,
 } from '../../lib/theme-helpers';
 import type { Employee, EmployeeAvailabilityStatus, EmployeeCategory, EmploymentType, ScheduledAssignment } from '../../lib/types';
-import { departments, departmentStyle, field, nextOpenDate, panel, PlanningBanner, secondaryButton, StaffAvatar, staffStatus, StaffStatus } from './PlanningUI';
+import { departments, departmentStyle, field, panel, PlanningBanner, secondaryButton, StaffAvatar, staffStatus, StaffStatus } from './PlanningUI';
 
 const statusOrder: EmployeeAvailabilityStatus[] = ['available', 'busy', 'overloaded', 'on_leave', 'inactive'];
 const rosterColumns = 'xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_repeat(2,minmax(0,1.15fr))_minmax(0,.65fr)_minmax(0,.9fr)_5.25rem]';
@@ -472,7 +472,7 @@ export default function TeamResourcesView() {
                     {list.map((emp) => {
                       const summary = schedule.employeeSummaries[emp.id];
                       const status = staffStatus(emp, summary, todayIso);
-                      const nextOpen = nextOpenDate(emp, summary?.busyUntilDate, todayIso, state.settings.holidays, state.settings.workingDays);
+                      const nextOpen = summary?.nextAvailableDate;
                       const activeWork = summary?.activeAssignments ?? [];
                       const queue = summary?.queuedAssignments ?? [];
                       const remainingHours = summary?.totalRemainingHours ?? 0;

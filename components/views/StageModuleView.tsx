@@ -305,7 +305,7 @@ export default function StageModuleView({ stage }: StageModuleViewProps) {
                   hours + (entry.project.overallStatus === 'paused' ? 0 : entry.remainingHours), 0);
                 const runningHours = running.reduce((hours, entry) => hours + entry.remainingHours, 0);
                 const expanded = expandedEmpIds[employee.id] !== false;
-                const hasWork = runningHours + queuedHours > 0;
+                const pausedHours = allItems.filter((entry) => entry.status === 'paused').reduce((sum, entry) => sum + entry.remainingHours, 0);
                 return (
                   <article key={employee.id} aria-label={`${employee.name}'s queue`} className={PANEL}>
                     <div className="grid items-center gap-3 rounded-t-2xl bg-slate-50/50 px-4 py-3.5 dark:bg-slate-950/30 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)_auto]">
@@ -319,7 +319,6 @@ export default function StageModuleView({ stage }: StageModuleViewProps) {
                           {running.length > 0 && <p className="mt-0.5 wrap-anywhere text-xs text-slate-500 dark:text-slate-400">Current · {running.map((entry) => entry.project.name).join(', ')}{summary?.currentProjectCompletionDate ? ` · Finishes ${formatShortDate(summary.currentProjectCompletionDate)}` : ''}</p>}
                           {next && <p className="mt-0.5 wrap-anywhere text-xs text-slate-600 dark:text-slate-300"><strong>Next</strong> · {next.project.name} · {formatShortDate(next.computedStartDate)}</p>}
                           {!running.length && !next && <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{allItems.length > 0 ? 'No active or queued assignments' : 'Queue is empty'}</p>}
-                          {summary?.parallelOverCapacity && <p className="mt-1 text-xs font-semibold text-red-600 dark:text-red-400">Parallel workload exceeds capacity</p>}
                         </div>
                       </div>
                       <div className="min-w-0">
@@ -328,12 +327,14 @@ export default function StageModuleView({ stage }: StageModuleViewProps) {
                           <strong className="text-slate-800 dark:text-slate-100">{formatHoursAsDuration(summary?.totalRemainingHours ?? 0, employee.workingHoursPerDay)}</strong>
                         </div>
                         <div aria-hidden="true" className="mt-1.5 flex h-2 gap-0.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                          {hasWork && runningHours > 0 && <span className="bg-brand-blue" style={{ flex: runningHours }} />}
-                          {hasWork && queuedHours > 0 && <span className="bg-brand-dark-blue/65" style={{ flex: queuedHours }} />}
+                          {runningHours > 0 && <span className="bg-brand-blue" style={{ flex: runningHours }} />}
+                          {queuedHours > 0 && <span className="bg-brand-dark-blue/65" style={{ flex: queuedHours }} />}
+                          {pausedHours > 0 && <span className="bg-slate-400" style={{ flex: pausedHours }} />}
                         </div>
                         <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
                           <span className="flex items-center gap-1"><span aria-hidden="true" className="size-1.5 rounded-full bg-brand-blue" />{running.length} active</span>
                           <span className="flex items-center gap-1"><span aria-hidden="true" className="size-1.5 rounded-full bg-brand-dark-blue/65" />{summary?.queuedAssignments.length ?? 0} queued</span>
+                          {pausedHours > 0 && <span>{pausedHours}h paused</span>}
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center justify-between gap-2 lg:justify-end">
@@ -367,7 +368,6 @@ export default function StageModuleView({ stage }: StageModuleViewProps) {
                                       <StatusBadge tone={paused ? 'slate' : ASSIGNMENT_TONE[entry.status]}>{paused ? 'Paused' : ASSIGNMENT_STATUS_LABEL[entry.status]}</StatusBadge>
                                       {isNext && <StatusBadge tone="blue">Next assignment</StatusBadge>}
                                       {entry.isOverdue && <StatusBadge tone="red">Overdue</StatusBadge>}
-                                      {entry.executionMode === 'parallel' && <span className="self-center text-xs text-brand-link dark:text-brand-light-blue">{entry.effectiveDailyHours}h/day parallel</span>}
                                     </div>
                                   </div>
                                 </div>
@@ -386,12 +386,12 @@ export default function StageModuleView({ stage }: StageModuleViewProps) {
                               </div>
                               {managed && (
                                 <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-200 bg-slate-50 px-4 py-2.5 dark:border-slate-800 dark:bg-slate-950/45">
-                                  <button type="button" onClick={() => moveQueueItem(employee.id, entry.id, 'up')} disabled={!positions.includes(entry.queuePosition - 1)} title="Move up among projects with the same deadline" className={`${SECONDARY} disabled:opacity-40`}><ArrowUp aria-hidden="true" className="size-3.5" /> Up</button>
-                                  <button type="button" onClick={() => moveQueueItem(employee.id, entry.id, 'down')} disabled={!positions.includes(entry.queuePosition + 1)} title="Move down among projects with the same deadline" className={`${SECONDARY} disabled:opacity-40`}><ArrowDown aria-hidden="true" className="size-3.5" /> Down</button>
+                                  <button type="button" onClick={() => moveQueueItem(employee.id, entry.id, 'up')} disabled={!positions.includes(entry.queuePosition - 1)} title="Move up among projects with the same priority and deadline" className={`${SECONDARY} disabled:opacity-40`}><ArrowUp aria-hidden="true" className="size-3.5" /> Up</button>
+                                  <button type="button" onClick={() => moveQueueItem(employee.id, entry.id, 'down')} disabled={!positions.includes(entry.queuePosition + 1)} title="Move down among projects with the same priority and deadline" className={`${SECONDARY} disabled:opacity-40`}><ArrowDown aria-hidden="true" className="size-3.5" /> Down</button>
                                   <select aria-label="Queue position" disabled={positions.length < 2} value={entry.queuePosition} onChange={(event) => moveQueueItem(employee.id, entry.id, Number(event.target.value))} className={`${FIELD} disabled:opacity-50`}>
                                     {positions.map((position) => <option key={position} value={position}>#{position}</option>)}
                                   </select>
-                                  <button type="button" onClick={() => updateAssignment(entry.id, { status: entry.status === 'paused' ? 'in_progress' : 'paused' })} className={SECONDARY}>
+                                  <button type="button" disabled={entry.project.overallStatus === 'paused' || entry.status === 'ready_for_next'} onClick={() => updateAssignment(entry.id, { status: entry.status === 'paused' ? 'queued' : 'paused' })} className={SECONDARY}>
                                     {entry.status === 'paused' ? <Play aria-hidden="true" className="size-3.5" /> : <Pause aria-hidden="true" className="size-3.5" />}
                                     {entry.status === 'paused' ? 'Resume' : 'Pause'}
                                   </button>

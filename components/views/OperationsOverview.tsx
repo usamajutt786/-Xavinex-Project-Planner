@@ -53,7 +53,10 @@ export function getProjectStatus(project: Project, forecast?: ProjectForecastSum
   if (assignments.some((assignment) => assignment.status === 'in_progress') || project.currentStage === 'maintenance') {
     return { label: 'In progress', tone: 'blue' };
   }
-  if (assignments.some((assignment) => assignment.status === 'queued' || assignment.status === 'ready_for_next')) {
+  if (assignments.length && assignments.every((assignment) => assignment.status === 'ready_for_next')) {
+    return { label: 'Ready for next stage', tone: 'orange' };
+  }
+  if (assignments.some((assignment) => assignment.status === 'queued')) {
     return { label: 'Queued', tone: 'softBlue' };
   }
   return { label: 'Active', tone: 'blue' };

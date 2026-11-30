@@ -4,7 +4,7 @@ import { usePayroll } from '../../context/PayrollContext';
 import { canAssign } from '../../lib/employee-roles';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { X, AlertTriangle, CheckCircle2, ArrowRight, Users } from 'lucide-react';
+import { X, CheckCircle2, ArrowRight, Users } from 'lucide-react';
 import { getStageWorkEstimate } from '../../lib/project-intake';
 import { useOperations } from '../../context/OperationsContext';
 import {
@@ -72,10 +72,6 @@ export default function AssignEmployeeModal() {
 
   const [durationVal, setDurationVal] = useState('5');
   const [durationUnit, setDurationUnit] = useState<DurationUnit>('days');
-  const [executionMode, setExecutionMode] = useState<'sequential' | 'parallel'>(
-    'sequential'
-  );
-  const [dailyAllocatedHours, setDailyAllocatedHours] = useState('4');
 
   useEffect(() => {
     if (assignModal && project && !saving) {
@@ -90,14 +86,12 @@ export default function AssignEmployeeModal() {
         candidates.forEach((c) => {
           map[c.id] = {
             selected: false,
-            hours: Math.max(8, Math.round(defaultHours / 2)),
+            hours: Math.round(defaultHours * 50) / 100,
           };
         });
         setMultiAllocations(map);
         setDurationVal(String(defaultHours));
         setDurationUnit('hours');
-        setExecutionMode('sequential');
-        setDailyAllocatedHours('4');
       });
     }
   }, [assignModal, project, candidates, defaultHours, schedule.employeeSummaries, saving]);
@@ -123,12 +117,7 @@ export default function AssignEmployeeModal() {
         projectId: assignModal.projectId,
         stage: assignModal.stage,
         assignmentId: assignModal.existingAssignmentId,
-        durationHours: Math.max(1, estimatedHours),
-        executionMode,
-        dailyAllocatedHours:
-          executionMode === 'parallel'
-            ? parseFloat(dailyAllocatedHours) || 4
-            : undefined,
+        durationHours: estimatedHours,
       },
       todayIso
     );
@@ -139,8 +128,6 @@ export default function AssignEmployeeModal() {
     state,
     schedule,
     estimatedHours,
-    executionMode,
-    dailyAllocatedHours,
     todayIso,
   ]);
 
@@ -183,12 +170,7 @@ export default function AssignEmployeeModal() {
       projectId: project.id,
       employeeId: selectedEmpId,
       stage: assignModal.stage,
-      estimatedHours: Math.max(1, estimatedHours),
-      executionMode,
-      dailyAllocatedHours:
-        executionMode === 'parallel'
-          ? parseFloat(dailyAllocatedHours) || 4
-          : undefined,
+      estimatedHours: estimatedHours,
     });
     if (!await waitForSave()) return;
     closeAssignModal();
@@ -402,8 +384,8 @@ export default function AssignEmployeeModal() {
                 <div className="flex gap-1.5">
                   <input
                     type="number"
-                    min="1"
-                    step="0.5"
+                    min="0"
+                    step="0.01"
                     value={durationVal}
                     onChange={(e) => setDurationVal(e.target.value)}
                     className="w-16 h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono tabular-nums"
@@ -423,48 +405,6 @@ export default function AssignEmployeeModal() {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1">
-                  Execution Mode
-                </label>
-                <select
-                  value={executionMode}
-                  onChange={(e) =>
-                    setExecutionMode(
-                      e.target.value as 'sequential' | 'parallel'
-                    )
-                  }
-                  className="w-full h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
-                >
-                  <option value="sequential">Sequential Queue</option>
-                  <option value="parallel">Parallel Active</option>
-                </select>
-              </div>
-            </div>
-          )}
-
-          {!isReassign && !multiDevMode && executionMode === 'parallel' && (
-            <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
-              <div>
-                <div className="font-medium text-slate-800 dark:text-slate-200">
-                  Daily Allocated Hours for {project.name}
-                </div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Used to schedule parallel projects concurrently without over-allocating.
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="number"
-                  min="1"
-                  max="12"
-                  step="0.5"
-                  value={dailyAllocatedHours}
-                  onChange={(e) => setDailyAllocatedHours(e.target.value)}
-                  className="w-16 h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono tabular-nums"
-                />
-                <span className="text-slate-500">h/day</span>
-              </div>
             </div>
           )}
 
@@ -516,12 +456,7 @@ export default function AssignEmployeeModal() {
                 </div>
               </div>
 
-              {preview.parallelOverCapacityWarning && (
-                <div className="mt-2 px-2.5 py-1.5 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-300 flex items-center gap-2 text-[11px]">
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                  <span>{preview.parallelOverCapacityWarning}</span>
-                </div>
-              )}
+
             </div>
           )}
         </div>

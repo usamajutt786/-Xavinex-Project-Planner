@@ -1,4 +1,5 @@
-import type { Assignment, OperationsState, Project } from './types';
+import type { Assignment, Project } from './types';
+import { PRIORITY_META } from './theme-helpers';
 
 export function compareQueueDeadlines(left?: string, right?: string): number {
   if (!left) return right ? 1 : 0;
@@ -11,61 +12,32 @@ export function isQueuedWorkVisible(assignment: Assignment, project?: Project): 
     project &&
     assignment.status !== 'completed' &&
     project.overallStatus !== 'archived' &&
-    project.currentStage !== 'completed'
+    project.overallStatus !== 'completed' &&
+    assignment.stage === project.currentStage
   );
 }
 
 function getQueueGroup(assignment: Assignment, project: Project): number {
+  if (assignment.status === 'ready_for_next' || assignment.remainingHours <= 0) return 3;
   if (assignment.status === 'paused' || project.overallStatus === 'paused') return 2;
   return assignment.status === 'in_progress' ? 0 : 1;
 }
 
 export function canReorderQueueItems(left: Assignment, leftProject: Project, right: Assignment, rightProject: Project): boolean {
   const group = getQueueGroup(left, leftProject);
-  return group !== 0 &&
+  return (group === 1 || group === 2) &&
     group === getQueueGroup(right, rightProject) &&
+    leftProject.priority === rightProject.priority &&
     compareQueueDeadlines(leftProject.targetDeliveryDate, rightProject.targetDeliveryDate) === 0;
 }
 
-export function normalizeEmployeeQueues(state: OperationsState, todayIso: string): OperationsState {
-  const projects = new Map(state.projects.map((project) => [project.id, project]));
-  const queues = new Map<string, { assignment: Assignment; group: number; deadline?: string }[]>();
-
-  for (const assignment of state.assignments) {
-    const project = projects.get(assignment.projectId);
-    if (!isQueuedWorkVisible(assignment, project)) continue;
-    const queue = queues.get(assignment.employeeId) ?? [];
-    queue.push({ assignment, group: getQueueGroup(assignment, project), deadline: project.targetDeliveryDate });
-    queues.set(assignment.employeeId, queue);
-  }
-
-  const changes = new Map<string, Assignment>();
-  for (const queue of queues.values()) {
-    queue.sort((left, right) =>
-      left.group - right.group ||
-      (left.group === 0 ? 0 : compareQueueDeadlines(left.deadline, right.deadline)) ||
-      left.assignment.queuePosition - right.assignment.queuePosition
-    );
-    queue.forEach(({ assignment, group }, index) => {
-      const queuePosition = index + 1;
-      const startsNow = index === 0 && group === 1 && assignment.status === 'queued';
-      if (assignment.queuePosition !== queuePosition || startsNow) {
-        changes.set(assignment.id, {
-          ...assignment,
-          queuePosition,
-          ...(startsNow ? {
-            status: 'in_progress',
-            actualStartDate: assignment.actualStartDate ?? todayIso,
-          } : {}),
-        });
-      }
-    });
-  }
-
-  return changes.size === 0 ? state : {
-    ...state,
-    assignments: state.assignments.map((assignment) => changes.get(assignment.id) ?? assignment),
-  };
+export function compareEmployeeQueue(left: Assignment, leftProject: Project, right: Assignment, rightProject: Project) {
+  const group = getQueueGroup(left, leftProject);
+  return group - getQueueGroup(right, rightProject) ||
+    (group === 0 ? Number(Boolean(right.workProgressDate)) - Number(Boolean(left.workProgressDate)) :
+      PRIORITY_META[rightProject.priority].weight - PRIORITY_META[leftProject.priority].weight ||
+      compareQueueDeadlines(leftProject.targetDeliveryDate, rightProject.targetDeliveryDate)) ||
+    left.queuePosition - right.queuePosition;
 }
 
 export function moveAssignmentToEmployee(assignment: Assignment, employeeId: string, todayIso: string): Assignment {
@@ -78,6 +50,7 @@ export function moveAssignmentToEmployee(assignment: Assignment, employeeId: str
     assignedDate: todayIso,
     actualStartDate: undefined,
     scheduledStartDate: undefined,
+    workProgressDate: undefined,
     expectedCompletionDate: undefined,
   };
 }

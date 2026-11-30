@@ -23,6 +23,7 @@ import TeamResourcesView from './views/TeamResourcesView';
 import DragDropPlannerView from './views/DragDropPlannerView';
 import TimelineCalendar from './views/TimelineCalendar';
 import CapacityForecasting from './views/CapacityForecasting';
+import ProjectChecklistsView from './views/ProjectChecklistsView';
 import { PayrollProvider } from '../context/PayrollContext';
 import LogoutButton from './auth/LogoutButton';
 import SettingsView from './views/SettingsView';
@@ -77,6 +78,7 @@ function MainWorkspace({ name }: { name: string }) {
               )}
               {activeNav === 'dashboard' && <ExecutiveOverview />}
               {activeNav === 'all_projects' && <AllProjectsView />}
+              {activeNav === 'project_checklists' && <ProjectChecklistsView />}
               {activeNav === 'designing' && <StageModuleView stage="designing" />}
               {activeNav === 'development' && (
                 <StageModuleView stage="development" />

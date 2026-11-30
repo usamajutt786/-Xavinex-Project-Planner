@@ -1,7 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { canAssign, employeeRole, operationalRoles, stageDepartment } from '../employee-roles';
-import { normalizeEmployeeQueues } from '../queue-order';
-import { computeFullSchedule } from '../scheduling-engine';
+import { applyProjectScheduleTransitions, synchronizeEmployeeSchedules } from '../scheduling-engine';
 import type { OperationsState } from '../types';
 import type { OperationsPatch } from '../workspace';
 import { HttpError } from './http';
@@ -57,12 +56,6 @@ export function validateOperations(current: OperationsState, next: OperationsSta
     if (!roleAllowed || (!employee.active && (previous?.employeeId !== employee.id || previous.stage !== assignment.stage) && !importing)) {
       throw new HttpError(422, 'Choose an eligible team member or reassign their existing projects before changing their role.');
     }
-    if (assignment.executionMode === 'parallel' && (assignment.dailyAllocatedHours === undefined
-      || assignment.dailyAllocatedHours <= 0 || assignment.dailyAllocatedHours > employee.workingHoursPerDay)) {
-      if (previous?.employeeId !== assignment.employeeId || previous?.dailyAllocatedHours !== assignment.dailyAllocatedHours) {
-        throw new HttpError(422, 'Parallel hours must fit within the employee’s working day.');
-      }
-    }
     const key = JSON.stringify([assignment.projectId, assignment.stage, employee.id]);
     if (activeAssignments.has(key)) throw new HttpError(422, 'This employee already has an assignment for the project stage.');
     activeAssignments.add(key);
@@ -85,23 +78,7 @@ export function validateOperations(current: OperationsState, next: OperationsSta
     }
   }
 
-  const normalized = normalizeEmployeeQueues(next, today);
-  const changedAllocation = normalized.assignments.some((assignment) => {
-    const old = priorAssignments.get(assignment.id);
-    return assignment.executionMode === 'parallel' && assignment.status === 'in_progress'
-      && (!old || old.status !== assignment.status || old.employeeId !== assignment.employeeId
-        || old.executionMode !== assignment.executionMode || old.dailyAllocatedHours !== assignment.dailyAllocatedHours);
-  });
-  if (changedAllocation && !importing) {
-    const schedules = computeFullSchedule(normalized, today).employeeSummaries;
-    const prior = computeFullSchedule(current, today).employeeSummaries;
-    for (const [id, summary] of Object.entries(schedules)) {
-      if (summary.parallelOverCapacity && summary.parallelDailyHoursSum > (prior[id]?.parallelDailyHoursSum ?? 0) + 0.01) {
-        throw new HttpError(422, `Parallel assignments exceed ${summary.employee.name}’s available daily hours.`);
-      }
-    }
-  }
-  return normalized;
+  return synchronizeEmployeeSchedules(applyProjectScheduleTransitions(current, next, today), today);
 }
 
 export function operationActivity(before: OperationsState, after: OperationsState) {

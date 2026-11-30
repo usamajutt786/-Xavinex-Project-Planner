@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import {
   CalendarRange,
   CheckCircle2,
+  ClipboardCheck,
   Gauge,
   KanbanSquare,
   Layers,
@@ -14,6 +15,7 @@ import {
   Settings,
   Users,
   Wallet,
+  Workflow,
   X,
   type LucideIcon,
 } from 'lucide-react';
@@ -26,7 +28,6 @@ interface NavItem {
   id: NavSection;
   label: string;
   icon: LucideIcon;
-  count?: number;
   color?: string;
 }
 
@@ -38,7 +39,7 @@ interface SidebarProps {
 export default function Sidebar({ mobileOpen, closeMobile }: SidebarProps) {
   const { state, activeNav, navigateWithFilter } = useOperations();
   const [collapsed, setCollapsed] = useState(false);
-  const projects = state.projects.filter((project) => project.overallStatus !== 'archived');
+  const inWorkflow = WORKFLOW_STEPS.some((step) => step.id === activeNav);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -52,13 +53,10 @@ export default function Sidebar({ mobileOpen, closeMobile }: SidebarProps) {
   const overview: NavItem[] = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'overall_queue', label: 'Project Queue', icon: ListOrdered },
+    { id: 'project_checklists', label: 'Project Checklists', icon: ClipboardCheck },
   ];
   const workflow: NavItem[] = [
-    ...WORKFLOW_STEPS.map(({ id, label, icon, stage }) => ({
-      id, label, icon,
-      count: id === 'all_projects' ? projects.length : projects.filter((project) => project.currentStage === stage).length,
-      color: stage === 'locked' ? undefined : STAGE_META[stage].hex,
-    })),
+    { id: 'all_projects', label: 'Project Workflow', icon: Workflow },
     { id: 'completed', label: 'Completed Projects', icon: CheckCircle2, color: STAGE_META.completed.hex },
   ];
   const planning: NavItem[] = [
@@ -71,8 +69,8 @@ export default function Sidebar({ mobileOpen, closeMobile }: SidebarProps) {
 
   const hideWhenCollapsed = collapsed ? 'md:hidden' : '';
 
-  const renderItem = ({ id, label, icon: Icon, count, color }: NavItem) => {
-    const current = activeNav === id;
+  const renderItem = ({ id, label, icon: Icon, color }: NavItem) => {
+    const current = id === 'all_projects' ? inWorkflow : activeNav === id;
     return (
       <button
         key={id}
@@ -89,11 +87,6 @@ export default function Sidebar({ mobileOpen, closeMobile }: SidebarProps) {
         {current && <span aria-hidden="true" className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-brand-blue" />}
         <Icon aria-hidden="true" className="size-4 shrink-0 text-brand-light-blue" style={{ color }} />
         <span className={`min-w-0 flex-1 truncate ${hideWhenCollapsed}`}>{label}</span>
-        {count !== undefined && (
-          <span className={`min-w-5 rounded-md bg-white/10 px-1.5 py-0.5 text-center text-[11px] tabular-nums text-brand-soft-blue ${hideWhenCollapsed}`}>
-            {count}
-          </span>
-        )}
       </button>
     );
   };
@@ -128,7 +121,7 @@ export default function Sidebar({ mobileOpen, closeMobile }: SidebarProps) {
 
         <nav aria-label="Main navigation" className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-y-contain px-3 py-4">
           {renderGroup('Overview', overview)}
-          {renderGroup('Project workflow', workflow)}
+          {renderGroup('Project delivery', workflow)}
           {renderGroup('Team & planning', planning)}
         </nav>
 

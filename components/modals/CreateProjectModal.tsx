@@ -43,8 +43,7 @@ export default function CreateProjectModal() {
 
   const [designVal, setDesignVal] = useState('3');
   const [designUnit, setDesignUnit] = useState<DurationUnit>('days');
-  const [devVal, setDevVal] = useState('2');
-  const [devUnit, setDevUnit] = useState<DurationUnit>('weeks');
+  const [devVal, setDevVal] = useState('');
   const [qaVal, setQaVal] = useState('2');
   const [qaUnit, setQaUnit] = useState<DurationUnit>('days');
   const [maintMonths, setMaintMonths] = useState(
@@ -76,8 +75,7 @@ export default function CreateProjectModal() {
         setCurrentStage(createModalInitialStage || 'locked');
         setDesignVal('3');
         setDesignUnit('days');
-        setDevVal('2');
-        setDevUnit('weeks');
+        setDevVal('');
         setQaVal('2');
         setQaUnit('days');
         setMaintMonths(
@@ -177,12 +175,7 @@ export default function CreateProjectModal() {
       hrsPerDay,
       daysPerWeek
     );
-    const devEstimateHours = convertDurationToHours(
-      parseFloat(devVal) || 0,
-      devUnit,
-      hrsPerDay,
-      daysPerWeek
-    );
+    const devEstimateHours = Number(devVal);
     const qaEstimateHours = convertDurationToHours(
       parseFloat(qaVal) || 0,
       qaUnit,
@@ -451,28 +444,21 @@ export default function CreateProjectModal() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1">
-                  Development Duration
+                <label htmlFor="project-development-hours" className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1">
+                  Estimated Development Hours
                 </label>
                 <div className="flex gap-1.5">
                   <input
                     type="number"
                     min="0"
-                    step="0.5"
+                    id="project-development-hours"
+                    max="1000000"
+                    step="0.01"
+                    required
                     value={devVal}
                     onChange={(e) => setDevVal(e.target.value)}
-                    className="w-20 h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-mono tabular-nums"
+                    className={intakeInput}
                   />
-                  <select
-                    value={devUnit}
-                    onChange={(e) => setDevUnit(e.target.value as DurationUnit)}
-                    className="flex-1 h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-                  >
-                    <option value="hours">Hours</option>
-                    <option value="days">Working days</option>
-                    <option value="weeks">Weeks</option>
-                    <option value="months">Months</option>
-                  </select>
                 </div>
               </div>
 

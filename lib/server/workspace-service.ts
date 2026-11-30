@@ -4,7 +4,7 @@ import type { ObjectId } from 'mongodb';
 import { z } from 'zod';
 import { demoReferences, removeDemoOperations, removeDemoPayroll } from '../demo-cleanup';
 import { isSalaryConfirmed, salaryBalance, validateSalary, type PayrollData } from '../payroll';
-import { applyAutomaticMaintenanceExpirations } from '../scheduling-engine';
+import { applyAutomaticMaintenanceExpirations, synchronizeEmployeeSchedules } from '../scheduling-engine';
 import type { OperationsState } from '../types';
 import { recordGroups, type Workspace } from '../workspace';
 import { HttpError } from './http';
@@ -22,7 +22,7 @@ const input = z.discriminatedUnion('kind', [
 const mutation = z.strictObject({ revision: z.number().int().min(0), mutationId: z.uuid(), input });
 
 function applyAutomaticUpdates(workspace: Workspace) {
-  const operations = applyAutomaticMaintenanceExpirations(workspace.operations, workspace.today);
+  const operations = applyAutomaticMaintenanceExpirations(synchronizeEmployeeSchedules(workspace.operations, workspace.today), workspace.today);
   const payroll = applyCompletedMilestones(workspace.payroll, operations);
   return operations === workspace.operations && payroll === workspace.payroll ? workspace : { ...workspace, operations, payroll };
 }
@@ -161,7 +161,7 @@ export async function changeWorkspace(ownerId: ObjectId, raw: unknown) {
   const current = applyAutomaticUpdates(workspace);
   if (current !== workspace) {
     await persistWorkspace(ownerId, workspace, current);
-    throw new HttpError(409, 'Maintenance or payment milestones have changed. Review the latest workspace and try again.');
+    throw new HttpError(409, 'The schedule, maintenance, or payment milestones have changed. Review the latest workspace and try again.');
   }
   let { operations, payroll } = current;
   if (input.kind === 'operations') {
