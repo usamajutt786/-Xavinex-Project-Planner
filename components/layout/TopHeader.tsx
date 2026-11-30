@@ -89,6 +89,7 @@ export default function TopHeader({ mobileNavOpen, openMobileNav, account }: Top
     openProjectDrawer,
     dismissNotification,
     toggleTheme,
+    isHydrated,
   } = useOperations();
 
   const [notifOpen, setNotifOpen] = useState(false);
@@ -250,6 +251,7 @@ export default function TopHeader({ mobileNavOpen, openMobileNav, account }: Top
         {/* Prominent Add Project button */}
         <button
           onClick={() => openCreateModal('locked')}
+          disabled={!isHydrated}
           aria-label="Add Project"
           className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-brand-orange px-2.5 text-xs font-bold text-black transition-colors hover:bg-brand-light-orange sm:px-3.5"
         >

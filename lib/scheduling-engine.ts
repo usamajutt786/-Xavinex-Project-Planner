@@ -146,10 +146,9 @@ export function computeRecordReservedWeeklyHours(record: MaintenanceRecord): num
   if (record.weeklyReservedHours && record.weeklyReservedHours > 0) {
     return record.weeklyReservedHours;
   }
-  const totalDays = Math.max(
-    1,
-    differenceInCalendarDays(parseISO(record.endDate), parseISO(record.startDate))
-  );
+  const workloadStart = record.remainingWorkloadAsOfDate && record.remainingWorkloadAsOfDate > record.startDate
+    ? record.remainingWorkloadAsOfDate : record.startDate;
+  const totalDays = Math.max(1, differenceInCalendarDays(parseISO(record.endDate), parseISO(workloadStart)));
   const weeks = Math.max(1, totalDays / 7);
   if (record.totalEstimatedHours && record.totalEstimatedHours > 0) {
     return Math.round((record.totalEstimatedHours / weeks) * 10) / 10;
@@ -605,15 +604,15 @@ export function computeFullSchedule(
         .filter((e): e is Employee => Boolean(e));
     }
 
-    const isUnassigned =
-      stageOp !== null && stageAssignments.length === 0;
+    const isUnassigned = stageOp !== null && stageAssignments.length === 0;
+    const unassignedStage = stageOp && isUnassigned ? project.history[stageOp] : undefined;
 
     const currentStageStartDate =
       stageAssignments.length > 0
         ? stageAssignments.map((a) => a.computedStartDate).sort()[0]
         : project.currentStage === 'maintenance'
         ? activeMaint?.startDate
-        : undefined;
+        : unassignedStage?.actualStartDate;
 
     const currentStageEndDate =
       stageAssignments.length > 0
@@ -623,16 +622,17 @@ export function computeFullSchedule(
             .slice(-1)[0]
         : project.currentStage === 'maintenance'
         ? activeMaint?.endDate
-        : project.finalCompletionDate;
+        : unassignedStage?.expectedCompletionDate ?? project.finalCompletionDate;
 
     const currentStageRemainingHours =
       stageAssignments.length > 0
         ? stageAssignments.reduce((s, a) => s + a.remainingHours, 0)
         : project.currentStage === 'locked'
         ? project.designEstimateHours + project.devEstimateHours + project.qaEstimateHours
-        : 0;
+        : (activeMaint?.remainingWorkloadAsOfDate ? activeMaint.totalEstimatedHours : unassignedStage?.remainingHours) ?? 0;
 
-    const isOverdue = stageAssignments.some((a) => a.isOverdue);
+    const isOverdue = stageAssignments.some((a) => a.isOverdue)
+      || Boolean(unassignedStage?.expectedCompletionDate && unassignedStage.expectedCompletionDate < todayIso);
     const hasScheduleImpact = stageAssignments.some(
       (a) => a.isOverdue || a.impactedByOverdue
     );

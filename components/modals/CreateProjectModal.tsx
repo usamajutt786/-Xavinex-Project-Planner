@@ -1,13 +1,21 @@
 'use client';
 
-import { canAssign } from '../../lib/employee-roles';
+import { canAssign, stageDepartment } from '../../lib/employee-roles';
 
 import React, { useEffect, useState } from 'react';
 import { X, Plus } from 'lucide-react';
 import { useOperations } from '../../context/OperationsContext';
 import { convertDurationToHours } from '../../lib/scheduling-engine';
-import { AVAILABILITY_META, STAGE_META } from '../../lib/theme-helpers';
-import type { DurationUnit, LifecycleStage, PriorityLevel } from '../../lib/types';
+import { isOperationalStage } from '../../lib/project-intake';
+import { AVAILABILITY_META, STAGE_META, STAGE_ORDER } from '../../lib/theme-helpers';
+import type { DurationUnit, LifecycleStage, OperationalStage, PriorityLevel } from '../../lib/types';
+
+type AssigneeStage = OperationalStage | 'maintenance';
+const operationalStages = ['designing', 'development', 'qa'] as const;
+const assignmentCategory = { ...stageDepartment, maintenance: 'developers' } as const;
+const intakeLabel = 'block space-y-1 text-[11px] font-medium text-slate-600 dark:text-slate-300';
+const intakeInput = 'w-full h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-mono';
+const assignmentPanel = 'p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-3';
 
 export default function CreateProjectModal() {
   const {
@@ -43,11 +51,13 @@ export default function CreateProjectModal() {
     String(state.settings.defaultMaintenanceDurationMonths || 1)
   );
 
-  const [assignedDesignerId, setAssignedDesignerId] = useState('');
-  const [assignedDeveloperIds, setAssignedDeveloperIds] = useState<string[]>(
-    []
-  );
-  const [assignedQaId, setAssignedQaId] = useState('');
+  const [assignees, setAssignees] = useState<Partial<Record<AssigneeStage, string[]>>>({});
+  const [actualStartDate, setActualStartDate] = useState('');
+  const [stageCompletionDate, setStageCompletionDate] = useState('');
+  const [remainingHours, setRemainingHours] = useState('');
+  const [maintenanceStartDate, setMaintenanceStartDate] = useState(todayIso);
+  const [maintenanceEndDate, setMaintenanceEndDate] = useState('');
+  const [completionDate, setCompletionDate] = useState(todayIso);
   const [projectManagerName, setProjectManagerName] = useState('');
   const [externalLink, setExternalLink] = useState('');
   const [notes, setNotes] = useState('');
@@ -73,9 +83,13 @@ export default function CreateProjectModal() {
         setMaintMonths(
           String(state.settings.defaultMaintenanceDurationMonths || 1)
         );
-        setAssignedDesignerId('');
-        setAssignedDeveloperIds([]);
-        setAssignedQaId('');
+        setAssignees({});
+        setActualStartDate('');
+        setStageCompletionDate('');
+        setRemainingHours('');
+        setMaintenanceStartDate(todayIso);
+        setMaintenanceEndDate('');
+        setCompletionDate(todayIso);
         setProjectManagerName('');
         setExternalLink('');
         setNotes('');
@@ -94,19 +108,49 @@ export default function CreateProjectModal() {
   const hrsPerDay = state.settings.defaultDailyWorkingHours || 8;
   const daysPerWeek = Math.max(1, state.settings.workingDays.length || 5);
 
-  const designers = state.employees.filter(
-    (e) => canAssign(e, 'designers')
-  );
-  const developers = state.employees.filter(
-    (e) => canAssign(e, 'developers')
-  );
-  const qaTeam = state.employees.filter((e) => canAssign(e, 'qa'));
+  const ongoing = isOperationalStage(currentStage);
+  const assignmentStage = ongoing || currentStage === 'maintenance' ? currentStage : undefined;
 
-  const toggleDev = (devId: string) => {
-    setAssignedDeveloperIds((prev) =>
-      prev.includes(devId) ? prev.filter((id) => id !== devId) : [...prev, devId]
+  function renderAssignees(stage: AssigneeStage, current = false) {
+    const candidates = state.employees.filter((employee) => canAssign(employee, assignmentCategory[stage]));
+    const selected = assignees[stage] ?? [];
+    return (
+      <fieldset key={stage} className="space-y-1.5">
+        <legend className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+          {current ? (stage === 'maintenance' ? 'Maintenance Developers (Optional)' : 'Current Team Members (Optional)') : STAGE_META[stage].label}
+        </legend>
+        {candidates.length ? (
+          <div className="flex flex-wrap gap-2">
+            {candidates.map((employee) => {
+              const checked = selected.includes(employee.id);
+              const summary = schedule.employeeSummaries[employee.id];
+              return (
+                <button
+                  type="button"
+                  key={employee.id}
+                  aria-pressed={checked}
+                  onClick={() => setAssignees((previous) => ({
+                    ...previous,
+                    [stage]: checked ? selected.filter((id) => id !== employee.id) : [...selected, employee.id],
+                  }))}
+                  className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition-colors ${
+                    checked
+                      ? 'action-primary'
+                      : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                  }`}
+                >
+                  <span>{employee.name}</span>
+                  <span className={`text-[10px] ${checked ? 'opacity-75' : 'text-slate-500 dark:text-slate-400'}`}>
+                    {summary ? AVAILABILITY_META[summary.status].label : 'Available'}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ) : <p className="text-slate-500 dark:text-slate-400">No active team members are eligible for this stage.</p>}
+      </fieldset>
     );
-  };
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -115,6 +159,17 @@ export default function CreateProjectModal() {
       setError('Project name and client name are required.');
       return;
     }
+
+    setError('');
+    if (ongoing && actualStartDate && stageCompletionDate && stageCompletionDate < actualStartDate) {
+      setError('Expected stage completion must be on or after the actual start date.');
+      return;
+    }
+    if (currentStage === 'maintenance' && (!maintenanceStartDate || !maintenanceEndDate || maintenanceEndDate < maintenanceStartDate)) {
+      setError('Enter a maintenance end date on or after the original start date.');
+      return;
+    }
+    const workload = remainingHours === '' ? undefined : Number(remainingHours);
 
     const designEstimateHours = convertDurationToHours(
       parseFloat(designVal) || 0,
@@ -148,9 +203,15 @@ export default function CreateProjectModal() {
       devEstimateHours,
       qaEstimateHours,
       defaultMaintenanceMonths: Math.max(1, parseInt(maintMonths, 10) || 1),
-      assignedDesignerId: assignedDesignerId || undefined,
-      assignedDeveloperIds,
-      assignedQaId: assignedQaId || undefined,
+      assignees,
+      actualStartDate: ongoing && actualStartDate ? actualStartDate : undefined,
+      stageExpectedCompletionDate: ongoing && stageCompletionDate ? stageCompletionDate : undefined,
+      remainingHours: ongoing || currentStage === 'maintenance' ? workload : undefined,
+      completionDate: currentStage === 'completed' ? completionDate : undefined,
+      maintenance: currentStage === 'maintenance' ? {
+        developerIds: assignees.maintenance ?? [],
+        startDate: maintenanceStartDate, endDate: maintenanceEndDate,
+      } : undefined,
       projectManagerName,
       externalLink,
       notes,
@@ -167,7 +228,7 @@ export default function CreateProjectModal() {
               Add New Project
             </h2>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Leave assignees blank to place the project in the stage unassigned queue.
+              Choose the stage the project is in today.
             </p>
           </div>
           <button
@@ -290,22 +351,70 @@ export default function CreateProjectModal() {
                 Initial Stage
               </label>
               <select
+                aria-label="Initial Stage"
                 value={currentStage}
                 onChange={(e) =>
                   setCurrentStage(e.target.value as LifecycleStage)
                 }
                 className="w-full h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
               >
-                {(['locked', 'designing', 'development', 'qa'] as LifecycleStage[]).map(
-                  (st) => (
-                    <option key={st} value={st}>
-                      {STAGE_META[st].label}
-                    </option>
-                  )
-                )}
+                {STAGE_ORDER.map((stage) => (
+                  <option key={stage} value={stage}>
+                    {stage === 'locked' ? 'Locked / Unassigned' : STAGE_META[stage].label}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
+
+          {currentStage !== 'locked' && (
+            <fieldset className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                {ongoing && (
+                  <>
+                    <label className={intakeLabel}>
+                      Actual Stage Start Date
+                      <input type="date" max={todayIso} value={actualStartDate} onChange={(event) => setActualStartDate(event.target.value)} className={intakeInput} />
+                    </label>
+                    <label className={intakeLabel}>
+                      Expected Stage Completion Date
+                      <input type="date" min={actualStartDate || undefined} value={stageCompletionDate} onChange={(event) => setStageCompletionDate(event.target.value)} className={intakeInput} />
+                    </label>
+                  </>
+                )}
+                {currentStage === 'maintenance' && (
+                  <>
+                    <label className={intakeLabel}>
+                      Original Maintenance Start Date
+                      <input type="date" required max={todayIso} value={maintenanceStartDate} onChange={(event) => setMaintenanceStartDate(event.target.value)} className={intakeInput} />
+                    </label>
+                    <label className={intakeLabel}>
+                      Expected Maintenance End Date
+                      <input type="date" required min={maintenanceStartDate || undefined} value={maintenanceEndDate} onChange={(event) => setMaintenanceEndDate(event.target.value)} className={intakeInput} />
+                    </label>
+                  </>
+                )}
+                {currentStage === 'completed' ? (
+                  <label className={intakeLabel}>
+                    Actual Completion Date
+                    <input type="date" required max={todayIso} value={completionDate} onChange={(event) => setCompletionDate(event.target.value)} className={intakeInput} />
+                  </label>
+                ) : (
+                  <label className={intakeLabel}>
+                    Remaining Estimated Workload (hours)
+                    <input type="number" min="0" max="1000000" step="0.01" value={remainingHours} onChange={(event) => setRemainingHours(event.target.value)} className={intakeInput} />
+                  </label>
+                )}
+              </div>
+              {ongoing && <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">Enter the total hours remaining. The planner splits them evenly across selected team members.</p>}
+            </fieldset>
+          )}
+
+          {assignmentStage && (
+            <div className={assignmentPanel}>
+              {renderAssignees(assignmentStage, true)}
+            </div>
+          )}
 
           {/* Stage Duration Estimates */}
           <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-3">
@@ -410,98 +519,12 @@ export default function CreateProjectModal() {
           </div>
 
           {/* Optional Assignments */}
-          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-3">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Optional Team Assignment
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1">
-                  Designer (Optional)
-                </label>
-                <select
-                  value={assignedDesignerId}
-                  onChange={(e) => setAssignedDesignerId(e.target.value)}
-                  className="w-full h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-                >
-                  <option value="">Unassigned (Place in Designing Queue)</option>
-                  {designers.map((d) => {
-                    const sum = schedule.employeeSummaries[d.id];
-                    const st = sum ? AVAILABILITY_META[sum.status].label : 'Available';
-                    return (
-                      <option key={d.id} value={d.id}>
-                        {d.name} · {st}
-                        {sum?.busyUntilDate ? ` (until ${sum.busyUntilDate})` : ''}
-                      </option>
-                    );
-                  })}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1">
-                  QA Employee (Optional)
-                </label>
-                <select
-                  value={assignedQaId}
-                  onChange={(e) => setAssignedQaId(e.target.value)}
-                  className="w-full h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-                >
-                  <option value="">Unassigned (Place in QA Queue)</option>
-                  {qaTeam.map((q) => {
-                    const sum = schedule.employeeSummaries[q.id];
-                    const st = sum ? AVAILABILITY_META[sum.status].label : 'Available';
-                    return (
-                      <option key={q.id} value={q.id}>
-                        {q.name} · {st}
-                        {sum?.busyUntilDate ? ` (until ${sum.busyUntilDate})` : ''}
-                      </option>
-                    );
-                  })}
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1.5">
-                Developers (Optional — Select one or more)
-              </label>
-              <div className="flex flex-wrap gap-2">
-                {developers.map((dev) => {
-                  const selected = assignedDeveloperIds.includes(dev.id);
-                  const sum = schedule.employeeSummaries[dev.id];
-                  return (
-                    <button
-                      type="button"
-                      key={dev.id}
-                      onClick={() => toggleDev(dev.id)}
-                      className={`px-2.5 py-1.5 rounded-lg border text-xs transition-colors flex items-center gap-1.5 ${
-                        selected
-                          ? 'action-primary'
-                          : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400'
-                      }`}
-                    >
-                      <span>{dev.name}</span>
-                      <span
-                        className={`text-[10px] ${
-                          selected
-                            ? 'text-slate-300 dark:text-slate-600'
-                            : sum?.status === 'available'
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-slate-400'
-                        }`}
-                      >
-                        {sum?.status === 'available'
-                          ? 'Available'
-                          : `${sum?.allAssignments.length || 0} queued`}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
+          <details className={assignmentPanel}>
+            <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              {currentStage === 'completed' ? 'Previous Team Members (Optional)' : 'Other Stage Assignees (Optional)'}
+            </summary>
+            {operationalStages.filter((stage) => stage !== assignmentStage).map((stage) => renderAssignees(stage))}
+          </details>
 
           {/* Metadata & Notes */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

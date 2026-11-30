@@ -115,11 +115,14 @@ try {
   assert.equal(current.payroll.periods[month].rows[0].basic, 1600000);
   assert.equal(current.payroll.periods[month].rows.length, 1);
   const row = current.payroll.periods[month].rows[0];
-  await patch(payroll({ type: 'review', month, original: row, regular: 160, overtime: 10, extras: {
+  await patch(payroll({ type: 'review', month, original: row, actualHours: 170, extras: {
     bonus: 5000, subscription: 0, incentive: 0, previous: 0, deduction: 2000,
   } }));
   const period = await collection('payrollPeriods').findOne({ ownerId: user._id, id: month });
   const total = 1728000;
+  assert.equal(period.rows[0].actualHours, 170);
+  assert.equal(period.rows[0].regular, 160);
+  assert.equal(period.rows[0].overtime, 10);
   assert.equal(period.salaryTotals[0].net, total);
   assert.equal(period.salaryTotals[0].overtime, 125000);
   const salaryPayment = { type: 'salaryPayment', month, rowId: row.id, amount: total, method: 'Bank Transfer', id: id(), date: today };

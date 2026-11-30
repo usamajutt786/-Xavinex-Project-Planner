@@ -18,6 +18,7 @@ import {
   computeFullSchedule,
   type ComputedScheduleData,
 } from '../lib/scheduling-engine';
+import { buildProjectIntake, type ProjectIntake } from '../lib/project-intake';
 import { parseImportedState } from '../lib/repository';
 import { emptyPayroll, type Compensation, type PayrollData } from '../lib/payroll';
 import type { WorkspaceInput } from '../lib/workspace-client';
@@ -92,26 +93,7 @@ interface OperationsContextValue {
   dismissToast: (id: string) => void;
 
   // Project mutations
-  createProject: (input: {
-    name: string;
-    clientName: string;
-    description?: string;
-    lockedDate: string;
-    expectedStartDate?: string;
-    targetDeliveryDate?: string;
-    priority: PriorityLevel;
-    currentStage: LifecycleStage;
-    designEstimateHours: number;
-    devEstimateHours: number;
-    qaEstimateHours: number;
-    defaultMaintenanceMonths: number;
-    assignedDesignerId?: string;
-    assignedDeveloperIds?: string[];
-    assignedQaId?: string;
-    projectManagerName?: string;
-    externalLink?: string;
-    notes?: string;
-  }) => string;
+  createProject: (input: ProjectIntake) => string;
   updateProject: (projectId: string, patch: Partial<Project>) => void;
   changeProjectPriority: (projectId: string, priority: PriorityLevel) => void;
   pauseProject: (projectId: string) => void;
@@ -336,165 +318,19 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
   );
 
   const createProject = useCallback(
-    (input: {
-      name: string;
-      clientName: string;
-      description?: string;
-      lockedDate: string;
-      expectedStartDate?: string;
-      targetDeliveryDate?: string;
-      priority: PriorityLevel;
-      currentStage: LifecycleStage;
-      designEstimateHours: number;
-      devEstimateHours: number;
-      qaEstimateHours: number;
-      defaultMaintenanceMonths: number;
-      assignedDesignerId?: string;
-      assignedDeveloperIds?: string[];
-      assignedQaId?: string;
-      projectManagerName?: string;
-      externalLink?: string;
-      notes?: string;
-    }) => {
-      const id = crypto.randomUUID();
-      const stages: LifecycleStage[] = [
-        'locked',
-        'designing',
-        'development',
-        'qa',
-        'maintenance',
-        'completed',
-      ];
-      const currIdx = stages.indexOf(input.currentStage);
-      const history = {} as Project['history'];
-      for (let i = 0; i < stages.length; i++) {
-        const st = stages[i];
-        history[st] = {
-          stage: st,
-          status:
-            i < currIdx
-              ? 'completed'
-              : i === currIdx
-              ? input.currentStage === 'completed'
-                ? 'completed'
-                : 'in_progress'
-              : 'pending',
-          assignedEmployeeIds: [],
-          estimatedHours:
-            st === 'designing'
-              ? input.designEstimateHours
-              : st === 'development'
-              ? input.devEstimateHours
-              : st === 'qa'
-              ? input.qaEstimateHours
-              : 0,
-        };
-      }
-      history.locked.actualStartDate = input.lockedDate;
-      if (currIdx > 0) history.locked.actualCompletionDate = input.lockedDate;
-
-      if (input.assignedDesignerId) {
-        history.designing.assignedEmployeeIds = [input.assignedDesignerId];
-      }
-      if (input.assignedDeveloperIds && input.assignedDeveloperIds.length > 0) {
-        history.development.assignedEmployeeIds = [...input.assignedDeveloperIds];
-      }
-      if (input.assignedQaId) {
-        history.qa.assignedEmployeeIds = [input.assignedQaId];
-      }
-
-      const newProject: Project = {
-        id,
-        name: input.name.trim(),
-        clientName: input.clientName.trim(),
-        description: input.description?.trim(),
-        lockedDate: input.lockedDate,
-        expectedStartDate: input.expectedStartDate || undefined,
-        targetDeliveryDate: input.targetDeliveryDate || undefined,
-        priority: input.priority,
-        currentStage: input.currentStage,
-        overallStatus:
-          input.currentStage === 'completed' ? 'completed' : 'active',
-        designEstimateHours: input.designEstimateHours,
-        devEstimateHours: input.devEstimateHours,
-        qaEstimateHours: input.qaEstimateHours,
-        defaultMaintenanceMonths: input.defaultMaintenanceMonths,
-        projectManagerName: input.projectManagerName?.trim(),
-        externalLink: input.externalLink?.trim(),
-        notes: input.notes?.trim(),
-        history,
-        createdAt: todayIso,
-        updatedAt: todayIso,
-      };
-
-      setState((prev) => {
-        const nextAssignments = [...prev.assignments];
-
-        const addStageAssignment = (
-          employeeId: string,
-          stage: OperationalStage,
-          hours: number
-        ) => {
-          nextAssignments.push({
-            id: crypto.randomUUID(),
-            projectId: id,
-            employeeId,
-            stage,
-            status: 'queued',
-            queuePosition: Number.MAX_SAFE_INTEGER,
-            estimatedHours: Math.max(1, hours),
-            remainingHours: Math.max(1, hours),
-            executionMode: 'sequential',
-            assignedDate: todayIso,
-          });
-        };
-
-        if (
-          input.currentStage === 'designing' &&
-          input.assignedDesignerId
-        ) {
-          addStageAssignment(
-            input.assignedDesignerId,
-            'designing',
-            input.designEstimateHours || 24
-          );
-        }
-        if (
-          input.currentStage === 'development' &&
-          input.assignedDeveloperIds &&
-          input.assignedDeveloperIds.length > 0
-        ) {
-          const splitHours = Math.max(
-            4,
-            Math.round(
-              (input.devEstimateHours || 40) / input.assignedDeveloperIds.length
-            )
-          );
-          input.assignedDeveloperIds.forEach((devId) =>
-            addStageAssignment(devId, 'development', splitHours)
-          );
-        }
-        if (input.currentStage === 'qa' && input.assignedQaId) {
-          addStageAssignment(
-            input.assignedQaId,
-            'qa',
-            input.qaEstimateHours || 16
-          );
-        }
-
-        return {
-          ...prev,
-          projects: [newProject, ...prev.projects],
-          assignments: nextAssignments,
-        };
-      });
-
+    (input: ProjectIntake) => {
+      const { project, assignments, maintenanceRecord } = buildProjectIntake(input, todayIso, () => crypto.randomUUID());
+      setState((previous) => ({
+        ...previous,
+        projects: [project, ...previous.projects],
+        assignments: assignments.length ? [...previous.assignments, ...assignments] : previous.assignments,
+        maintenanceRecords: maintenanceRecord ? [...previous.maintenanceRecords, maintenanceRecord] : previous.maintenanceRecords,
+      }));
       pushToast({
         type: 'success',
-        title: `${newProject.name} added`,
-        description: `Created in ${newProject.currentStage.replace('_', ' ')} stage.`,
+        title: `${project.name} added`,
       });
-      return id;
+      return project.id;
     },
     [todayIso, pushToast, setState]
   );

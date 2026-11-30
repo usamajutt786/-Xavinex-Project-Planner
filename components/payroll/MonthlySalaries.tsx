@@ -5,8 +5,8 @@ import { Plus } from 'lucide-react';
 import { useOperations } from '../../context/OperationsContext';
 import { usePayroll } from '../../context/PayrollContext';
 import {
-  calculateSalary, decimal, isSalaryConfirmed, noSalaryExtras, positive,
-  salaryBalance, sum, type PayrollPeriod, type SalaryRow,
+  actualWorkingHours, calculateSalary, decimal, isSalaryConfirmed, noSalaryExtras, positive,
+  salaryBalance, sum, withActualWorkingHours, type PayrollPeriod, type SalaryRow,
 } from '../../lib/payroll';
 import { panel, secondaryButton } from '../views/PlanningUI';
 import { Badge, control, Empty, Field, monthLabel, PayrollDialog, pkr, primary, table } from './PayrollUI';
@@ -22,9 +22,7 @@ const extraFields = [
 function SalaryEditor({ period, row, close }: { period: PayrollPeriod; row: SalaryRow; close: () => void }) {
   const { payroll, change } = usePayroll();
   const { pushToast } = useOperations();
-  const { regular, overtime } = row;
-  const [actual, setActual] = useState(String(regular));
-  const [extraHours, setExtraHours] = useState(String(overtime));
+  const [actual, setActual] = useState(() => String(actualWorkingHours(row)));
   const [extras, setExtras] = useState(() => Object.fromEntries(extraFields.map(([key]) => [key, String((row.extras?.[key] ?? 0) / 100)])));
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
@@ -32,13 +30,16 @@ function SalaryEditor({ period, row, close }: { period: PayrollPeriod; row: Sala
   const readOnly = period.status === 'Finalized' || recorded.transferred > 0 || recorded.moved > 0;
   function values() {
     return {
-      expected: row.expected, regular: decimal(actual || 0) / 100, overtime: decimal(extraHours || 0) / 100,
+      actualHours: decimal(actual || 0) / 100,
       extras: extraFields.reduce((items, [key]) => ({ ...items, [key]: decimal(extras[key] || 0) }), noSalaryExtras),
     };
   }
   let preview = recorded;
   try {
-    if (!readOnly) preview = { ...recorded, ...calculateSalary({ ...row, ...values(), overtimeEligible: true, multiplier: 1.25, overtimeApproved: true }, period.rounding) };
+    if (!readOnly) {
+      const input = values();
+      preview = { ...recorded, ...calculateSalary(withActualWorkingHours({ ...row, extras: input.extras }, input.actualHours), period.rounding) };
+    }
   } catch { /* Keep the saved total visible while a number is being edited. */ }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -48,7 +49,7 @@ function SalaryEditor({ period, row, close }: { period: PayrollPeriod; row: Sala
     setSaving(true);
     try {
       const input = values();
-      if (await change('Confirmed salary', row.name + ' · ' + period.month, { type: 'review', month: period.month, original: row, regular: input.regular, overtime: input.overtime, extras: input.extras })) close();
+      if (await change('Confirmed salary', row.name + ' · ' + period.month, { type: 'review', month: period.month, original: row, ...input })) close();
     } catch (error) {
       pushToast({ type: 'error', title: (error as Error).message });
     } finally {
@@ -63,11 +64,12 @@ function SalaryEditor({ period, row, close }: { period: PayrollPeriod; row: Sala
         <div><dt className="text-xs text-slate-500">Basic Salary</dt><dd className="font-bold">{pkr(row.basic)}</dd></div>
         <div><dt className="text-xs text-slate-500">Expected Working Hours</dt><dd className="font-bold">{row.expected} h</dd></div>
       </dl>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Actual Working Hours"><input autoFocus className={control} type="number" min="0" max="1000" step=".01" value={actual}
-          disabled={readOnly} onChange={(event) => setActual(event.target.value)} required /></Field>
-        <Field label="Overtime Hours"><input className={control} type="number" min="0" max="1000" step=".01" value={extraHours}
-          disabled={readOnly} onChange={(event) => setExtraHours(event.target.value)} /></Field>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <Field label="Total Actual Working Hours"><input autoFocus className={control} type="number" min="0" max="1000" step=".01" value={actual}
+          readOnly={readOnly} onChange={(event) => setActual(event.target.value)} required /></Field>
+        <Field label="Regular Working Hours"><input className={control} type="number" value={preview.regularHours} readOnly /></Field>
+        <Field label="Overtime Hours"><input className={control} type="number" value={preview.overtimeHours} readOnly /></Field>
+        <Field label="Shortfall Hours"><input className={control} type="number" value={preview.shortfallHours} readOnly /></Field>
       </div>
       <fieldset className="grid gap-3 sm:grid-cols-2" disabled={readOnly}>
         <legend className="mb-2 text-sm font-bold">Salary adjustments (PKR)</legend>
@@ -83,6 +85,8 @@ function SalaryEditor({ period, row, close }: { period: PayrollPeriod; row: Sala
       {recorded.transferred > 0 && <p className="text-xs text-slate-500">Payments · {payroll.payments.filter((payment) => payment.salaryId === row.id)
         .map((payment) => payment.date + ' · ' + payment.method + ' · ' + pkr(payment.amount)).join(' / ')}</p>}
       <dl className="grid gap-2 rounded-xl bg-blue-50 p-3 text-sm dark:bg-blue-950 sm:grid-cols-3" aria-live="polite">
+        <div><dt className="text-xs text-slate-600 dark:text-slate-300">Normal Hourly Rate</dt><dd className="font-bold">{pkr(preview.normalRate)}</dd></div>
+        <div><dt className="text-xs text-slate-600 dark:text-slate-300">Overtime Hourly Rate</dt><dd className="font-bold">{pkr(preview.overtimeRate)}</dd></div>
         <div><dt className="text-xs text-slate-600 dark:text-slate-300">Calculated Regular Salary</dt><dd className="font-bold">{pkr(preview.regular)}</dd></div>
         <div><dt className="text-xs text-slate-600 dark:text-slate-300">Overtime Pay{!readOnly && ' (1.25×)'}</dt><dd className="font-bold">{pkr(preview.overtime)}</dd></div>
         <div><dt className="text-xs text-slate-600 dark:text-slate-300">Final Payable Salary</dt><dd className="font-extrabold text-brand-link dark:text-brand-light-blue">{pkr(preview.net)}</dd></div>
@@ -161,7 +165,7 @@ export default function MonthlySalaries({ month, selectMonth }: { month: string;
             </div>
             <dl className="grid grid-cols-2 gap-2">
               <div><dt className="text-slate-500">Basic Salary</dt><dd>{pkr(entry.row.basic)}</dd></div>
-              <div><dt className="text-slate-500">Expected / Actual Hours</dt><dd>{entry.row.expected} / {entry.row.regular} h</dd></div>
+              <div><dt className="text-slate-500">Expected / Actual Hours</dt><dd>{entry.row.expected} / {entry.balance.totalHours} h</dd></div>
               <div><dt className="text-slate-500">Calculated Salary</dt><dd className="font-bold">{entry.confirmed ? pkr(entry.balance.net) : '—'}</dd></div>
             </dl>
             {actions(entry)}
@@ -174,7 +178,7 @@ export default function MonthlySalaries({ month, selectMonth }: { month: string;
             <tbody>{entries.map((entry) => <tr key={entry.row.id}>
               <td><button type="button" className="text-left font-bold hover:text-brand-link" onClick={() => setModal({ type: 'edit', row: entry.row, amount: 0 })}>{entry.row.name}</button></td>
               <td>{entry.row.role}</td><td className="whitespace-nowrap">{pkr(entry.row.basic)}</td><td>{entry.row.expected}</td>
-              <td>{entry.confirmed || entry.row.regular ? entry.row.regular : '—'}</td>
+              <td>{entry.confirmed || entry.balance.totalHours ? entry.balance.totalHours : '—'}</td>
               <td className="whitespace-nowrap font-bold">{entry.confirmed ? pkr(entry.balance.net) : '—'}</td>
               <td><Badge status={entry.confirmed ? 'Calculated' : 'Pending'} /></td><td><Badge status={entry.paymentStatus} /></td><td>{actions(entry)}</td>
             </tr>)}</tbody>

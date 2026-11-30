@@ -65,6 +65,7 @@ export interface StageHistoryRecord {
   status: 'pending' | 'in_progress' | 'completed' | 'skipped' | 'returned';
   assignedEmployeeIds: string[];
   estimatedHours: number;
+  remainingHours?: number;
   actualStartDate?: string;
   expectedCompletionDate?: string;
   actualCompletionDate?: string;
@@ -143,6 +144,7 @@ export interface MaintenanceRecord {
   durationValue: number;
   status: MaintenanceStatus;
   totalEstimatedHours?: number;
+  remainingWorkloadAsOfDate?: string;
   weeklyReservedHours?: number;
   specificWorkHours?: number;
   onHold?: boolean;

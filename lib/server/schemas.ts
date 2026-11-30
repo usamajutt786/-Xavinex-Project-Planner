@@ -25,7 +25,7 @@ export const timezone = z.string().min(1).max(100).refine((value) => {
 });
 const stageEntry = z.strictObject({
   stage, status: z.enum(['pending', 'in_progress', 'completed', 'skipped', 'returned']), assignedEmployeeIds: ids,
-  estimatedHours: hours, actualStartDate: date.optional(), expectedCompletionDate: date.optional(),
+  estimatedHours: hours, remainingHours: hours.optional(), actualStartDate: date.optional(), expectedCompletionDate: date.optional(),
   actualCompletionDate: date.optional(), notes,
 });
 const externalLink = z.string().max(2048).refine((value) => {
@@ -56,7 +56,7 @@ const maintenance = z.strictObject({
   id, projectId: id, developerIds: ids, startDate: date, endDate: date,
   durationType: z.enum(['days', 'weeks', 'calendar_months', 'custom']), durationValue: count.max(100000),
   status: z.enum(['active', 'expiring_soon', 'expired', 'extended', 'completed']),
-  totalEstimatedHours: hours.optional(), weeklyReservedHours: hours.optional(), specificWorkHours: hours.optional(),
+  totalEstimatedHours: hours.optional(), remainingWorkloadAsOfDate: date.optional(), weeklyReservedHours: hours.optional(), specificWorkHours: hours.optional(),
   onHold: z.boolean().optional(), extendedCount: count.optional(), notes, completedAt: date.optional(), isDemo: z.boolean().optional(),
 }).refine((item) => item.endDate >= item.startDate);
 export const settings = z.strictObject({
@@ -95,7 +95,7 @@ export const extras = z.strictObject({
 });
 export const salary = z.strictObject({
   id, employeeId: id, name: title, role: title, outsourced: z.boolean(), basic: money, expected: monthlyHours,
-  regular: monthlyHours, leave: monthlyHours, paidAdjustment: monthlyHours, overtime: monthlyHours,
+  actualHours: monthlyHours.optional(), regular: monthlyHours, leave: monthlyHours, paidAdjustment: monthlyHours, overtime: monthlyHours,
   overtimeApproved: z.boolean(), overtimeEligible: z.boolean(), multiplier: z.number().positive().max(10),
   rateSnapshot: z.strictObject({ regular: count, overtime: count }).optional(),
   additions: modelList(adjustment.extend({ approved: z.boolean() })), deductions: modelList(adjustment),

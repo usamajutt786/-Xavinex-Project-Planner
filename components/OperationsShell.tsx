@@ -42,15 +42,15 @@ function MainWorkspace({ name }: { name: string }) {
   }, [activeNav]);
 
   return (
-    <div className="h-dvh flex overflow-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+    <div id="workspace-shell" className="h-dvh flex overflow-clip bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
       <Sidebar mobileOpen={mobileNavOpen} closeMobile={closeMobileNav} />
 
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-clip">
         <TopHeader mobileNavOpen={mobileNavOpen} openMobileNav={() => setMobileNavOpen(true)}
           account={<LogoutButton name={name} />} />
         {saving && <p role="status" className="border-b border-blue-100 bg-blue-50 px-4 py-1.5 text-xs text-slate-700 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-100">Saving workspace…</p>}
 
-        <main ref={mainRef} className="flex-1 overflow-y-auto p-3.5 sm:p-5 xl:p-7">
+        <main ref={mainRef} className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain p-3.5 sm:p-5 xl:p-7">
           {loadError ? (
             <div role="alert" className="mx-auto max-w-xl rounded-xl border border-red-200 bg-white p-5 text-sm dark:border-red-900 dark:bg-slate-900">
               <p>{loadError}</p>

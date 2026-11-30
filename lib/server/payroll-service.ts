@@ -14,7 +14,7 @@ const positiveHours = monthlyHours.min(0.01);
 export const commandSchema: z.ZodType<PayrollCommand> = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('generate'), month, hours: positiveHours }),
   z.strictObject({ type: z.literal('expectedHours'), month, hours: positiveHours }),
-  z.strictObject({ type: z.literal('review'), month, original: salary, regular: monthlyHours, overtime: monthlyHours, extras }),
+  z.strictObject({ type: z.literal('review'), month, original: salary, actualHours: monthlyHours, extras }),
   z.strictObject({ type: z.literal('salaryPayment'), month, rowId: id, amount: money.min(1), method: paymentMethod, id, date }),
   z.strictObject({ type: z.enum(['createPayable', 'editPayable']), payment: payableInput }),
   z.strictObject({ type: z.literal('removePayable'), payableId: id }),
@@ -44,7 +44,7 @@ export function applyPayrollCommand(data: PayrollData, ops: OperationsState, tod
         const current = data.periods[command.month]?.rows.find((row) => row.id === command.original.id);
         if (!current || !same(current, command.original)) throw new Error('This salary changed. Reopen it to see the latest amounts.');
         return reviewSalary(data, command.month, current, {
-          expected: current.expected, regular: command.regular, overtime: command.overtime, extras: command.extras,
+          actualHours: command.actualHours, extras: command.extras,
         }, today);
       }
       case 'salaryPayment': return payConfirmedSalary(data, command.month, command.rowId, command.amount,

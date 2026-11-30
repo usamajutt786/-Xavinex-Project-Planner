@@ -73,6 +73,7 @@ export interface SalaryRow {
   outsourced: boolean;
   basic: number;
   expected: number;
+  actualHours?: number;
   regular: number;
   leave: number;
   paidAdjustment: number;
@@ -309,13 +310,32 @@ function salaryRates(row: SalaryRow) {
   };
 }
 
+export function actualWorkingHours(row: SalaryRow) {
+  // Earlier records could store total hours in the regular field and overtime separately.
+  return row.actualHours ?? (row.regular > row.expected ? row.regular : (decimal(row.regular) + decimal(row.overtime)) / 100);
+}
+
+export function withActualWorkingHours(row: SalaryRow, actualHours: number): SalaryRow {
+  const total = decimal(actualHours);
+  if (total > 100_000) throw new Error('Hours must be between 0 and 1,000.');
+  const expected = decimal(row.expected);
+  const regular = Math.min(total, expected);
+  const overtime = total - regular;
+  return {
+    ...row, actualHours, regular: regular / 100, overtime: overtime / 100,
+    overtimeEligible: true, overtimeApproved: overtime > 0, multiplier: 1.25,
+  };
+}
+
 function snapshotRates(row: SalaryRow): SalaryRow {
-  return { ...row, rateSnapshot: salaryRates(row) };
+  const salary = row.actualHours === undefined ? row : withActualWorkingHours(row, row.actualHours);
+  return { ...salary, rateSnapshot: salaryRates(salary) };
 }
 
 export function calculateSalary(row: SalaryRow, rounding: PayrollPeriod['rounding']) {
   const expected = scaled(row.expected);
-  const eligible = scaled(row.regular) + scaled(row.leave) + scaled(row.paidAdjustment);
+  const worked = scaled(row.regular);
+  const eligible = worked + scaled(row.leave) + scaled(row.paidAdjustment);
   const regularHours = eligible < expected ? eligible : expected;
   const basic = BigInt(row.basic);
   const multiplier = scaled(row.multiplier);
@@ -337,7 +357,9 @@ export function calculateSalary(row: SalaryRow, rounding: PayrollPeriod['roundin
   const roundedEarnings = rounding === 'rupee' ? Math.round(newEarnings / 100) * 100 : newEarnings;
   const net = roundedEarnings + opening + carried;
   return { net, gross, regular, overtime, bonuses, additions, carried, opening, deductions, normalRate, overtimeRate,
-    totalHours: Number(scaled(row.regular) + scaled(row.overtime)) / 100, eligibleHours: Number(regularHours) / 100 };
+    totalHours: actualWorkingHours(row), regularHours: Number(worked < expected ? worked : expected) / 100,
+    overtimeHours: row.overtime, shortfallHours: Number(worked < expected ? expected - worked : BigInt(0)) / 100,
+    eligibleHours: Number(regularHours) / 100 };
 }
 
 export function outgoingCarries(data: PayrollData, salaryId: string) {
@@ -423,7 +445,7 @@ export function isSalaryConfirmed(period: PayrollPeriod, row: SalaryRow) {
 
 export function reviewSalary(
   data: PayrollData, month: string, original: SalaryRow,
-  values: Pick<SalaryRow, 'expected' | 'regular' | 'overtime'> & { extras: SalaryExtras },
+  values: { actualHours: number; extras: SalaryExtras },
   confirmedAt?: string,
 ) {
   const period = data.periods[month];
@@ -440,12 +462,8 @@ export function reviewSalary(
   for (const amount of Object.values(values.extras)) {
     if (!Number.isSafeInteger(amount) || amount < 0) throw new Error('Enter valid payroll amounts.');
   }
-  for (const hours of [values.expected, values.regular, values.overtime]) {
-    if (decimal(hours) > 100_000) throw new Error('Hours must be between 0 and 1,000.');
-  }
-
   let row = snapshotRates({
-    ...current, ...values, overtimeEligible: true, multiplier: 1.25, overtimeApproved: values.overtime > 0,
+    ...current, ...values,
     confirmedAt: confirmedAt ?? current.confirmedAt, hold: confirmedAt ? false : current.hold,
   });
   if (period.status === 'Finalized') {

@@ -22,6 +22,7 @@ import {
   Users,
   SlidersHorizontal,
 } from 'lucide-react';
+import { getStageWorkEstimate } from '../../lib/project-intake';
 import { useOperations } from '../../context/OperationsContext';
 import { canReorderQueueItems } from '../../lib/queue-order';
 import {
@@ -260,8 +261,9 @@ export default function StageModuleView({ stage }: StageModuleViewProps) {
               </h2>
               <ul className={`grid gap-3 ${unassignedProjects.length > 1 ? 'lg:grid-cols-2 xl:grid-cols-3' : ''}`}>
                 {unassignedProjects.map((project) => {
-                  const estimated = stage === 'designing' ? project.designEstimateHours : stage === 'development' ? project.devEstimateHours : project.qaEstimateHours;
-                  const readySince = stage === 'designing' ? project.lockedDate : project.history[prevStage]?.actualCompletionDate;
+                  const history = project.history[stage];
+                  const estimated = getStageWorkEstimate(project, stage);
+                  const readySince = history.actualStartDate ?? (stage === 'designing' ? project.lockedDate : project.history[prevStage]?.actualCompletionDate);
                   return (
                     <li key={project.id} className={`flex min-w-0 flex-col justify-between gap-2 rounded-xl border border-amber-200 bg-white p-3.5 dark:border-amber-900 dark:bg-slate-900 ${unassignedProjects.length === 1 ? 'sm:grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-center sm:gap-4' : ''}`}>
                       <div className="flex items-start justify-between gap-2">
@@ -272,7 +274,8 @@ export default function StageModuleView({ stage }: StageModuleViewProps) {
                         <PriorityBadge priority={project.priority} />
                       </div>
                       <div className="text-xs text-slate-600 dark:text-slate-300">
-                        <span>{formatHoursAsDuration(estimated, dailyHours)} estimated</span>
+                        <span>{formatHoursAsDuration(estimated, dailyHours)} {history.remainingHours === undefined ? 'estimated' : 'remaining'}</span>
+                        {history.expectedCompletionDate && <span> · Expected {formatShortDate(history.expectedCompletionDate)}</span>}
                         {readySince && <span> · Ready since {formatShortDate(readySince)}</span>}
                         {project.targetDeliveryDate && <span> · Target {formatShortDate(project.targetDeliveryDate)}</span>}
                       </div>

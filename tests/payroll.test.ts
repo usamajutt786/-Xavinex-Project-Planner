@@ -6,8 +6,8 @@ import { retireSampleWorkspace, workspaceKeys } from '../lib/workspace-storage';
 import { computeFullSchedule } from '../lib/scheduling-engine';
 import { parseImportedState } from '../lib/repository';
 import {
-  addEligibleEmployees, addOutsourcedPayable, payOutsourcedPayable, updatePeriodHours, calculateSalary, carrySalary, changePeriodStatus, createPeriod, decimal, defaultCompensation, editSalary,
-  emptyPayroll, isSalaryConfirmed, noSalaryExtras, payConfirmedSalary, reviewSalary, installmentBalance, loanBalance, periodSummary, recordPayment, salaryBalance, settledCarry,
+  actualWorkingHours, addEligibleEmployees, addOutsourcedPayable, payOutsourcedPayable, updatePeriodHours, calculateSalary, carrySalary, changePeriodStatus, createPeriod, decimal, defaultCompensation, editSalary,
+  emptyPayroll, isSalaryConfirmed, noSalaryExtras, payConfirmedSalary, reviewSalary, installmentBalance, loanBalance, periodSummary, recordPayment, salaryBalance, settledCarry, withActualWorkingHours,
   type Agreement, type Payment, type PayrollData, type SalaryRow,
 } from '../lib/payroll';
 import { outsourcedPaymentRows, payrollCashByMonth, rankOutsourcedPayments, salaryMonthMetrics } from '../lib/payroll-insights';
@@ -232,14 +232,55 @@ test('Excel report has an OOXML ZIP container with a worksheet and literal text'
   assert.match(bytes.toString(), /\=2\+2 &amp; &lt;tag&gt;/);
 });
 
+test('splits total actual hours into regular hours, overtime and shortfall at the saved monthly expectation', () => {
+  const { operations, data } = fixture();
+  const base = createPeriod(data, operations, '2026-12', 168);
+  const original = rowForMonth(base, '2026-12');
+  for (const [actualHours, regularHours, overtimeHours, shortfallHours, regular, overtime] of [
+    [198, 168, 30, 0, 8800000, 1964286],
+    [168, 168, 0, 0, 8800000, 0],
+    [158, 158, 0, 10, 8276190, 0],
+  ]) {
+    const input = { actualHours, extras: { ...noSalaryExtras } };
+    const saved = reviewSalary(base, '2026-12', original, input, today);
+    const period = saved.periods['2026-12'];
+    const row = period.rows[0];
+    assert.equal(row.actualHours, actualHours);
+    assert.equal(row.regular, regularHours);
+    assert.equal(row.overtime, overtimeHours);
+    const totals = calculateSalary(row, period.rounding);
+    assert.deepEqual([totals.totalHours, totals.regularHours, totals.overtimeHours, totals.shortfallHours],
+      [actualHours, regularHours, overtimeHours, shortfallHours]);
+    assert.equal(totals.regular, regular);
+    assert.equal(totals.overtime, overtime);
+    assert.equal(totals.net, regular + overtime);
+    assert.equal(totals.normalRate, 52381);
+    assert.equal(totals.overtimeRate, 65476);
+  }
+  assert.throws(() => reviewSalary(base, '2026-12', original, { actualHours: 1000.01, extras: noSalaryExtras }), /1,000/);
+});
+
+test('prefills legacy reviews without double-counting a total already stored above the regular-hours threshold', () => {
+  const { data, row } = fixture();
+  const legacy = { ...row, expected: 168, regular: 198, overtime: 30, overtimeApproved: true };
+  assert.equal(actualWorkingHours(legacy), 198);
+  assert.equal(actualWorkingHours({ ...legacy, regular: 168 }), 198);
+  const newHours = withActualWorkingHours(legacy, actualWorkingHours(legacy));
+  assert.equal(newHours.regular, 168);
+  assert.equal(newHours.overtime, 30);
+  assert.equal(actualWorkingHours(newHours), 198);
+  assert.equal(calculateSalary(newHours, 'paisa').net, calculateSalary(legacy, 'paisa').net);
+  assert.ok(data.periods[month].rows[0].actualHours === undefined);
+});
+
 test('reviews employees independently and records exactly one full salary payment', () => {
   const { operations, data, row } = fixture();
   operations.employees.push(staff('other'));
   let payroll = addEligibleEmployees(data, operations, month);
-  const values = { expected: 176, regular: 160, overtime: 8, extras: {
+  const values = { actualHours: 184, extras: {
     bonus: decimal(1000), subscription: decimal(2000), incentive: decimal(1500), previous: decimal(500), deduction: decimal(250),
   } };
-  assert.throws(() => payConfirmedSalary(payroll, month, row.id, decimal(89750), 'Cash', 'one', today, operations), /Confirm/);
+  assert.throws(() => payConfirmedSalary(payroll, month, row.id, decimal(97750), 'Cash', 'one', today, operations), /Confirm/);
   payroll = reviewSalary(payroll, month, row, values);
   const draft = payroll.periods[month].rows[0];
   assert.equal(isSalaryConfirmed(payroll.periods[month], draft), false);
@@ -249,19 +290,19 @@ test('reviews employees independently and records exactly one full salary paymen
   assert.equal(period.status, 'Draft');
   assert.equal(isSalaryConfirmed(period, period.rows[0]), true);
   assert.equal(isSalaryConfirmed(period, period.rows[1]), false);
-  assert.equal(salaryBalance(payroll, period, period.rows[0]).net, decimal(89750));
+  assert.equal(salaryBalance(payroll, period, period.rows[0]).net, decimal(97750));
   assert.throws(() => payConfirmedSalary(payroll, month, row.id, 1, 'Cash', 'one', today, operations), /changed/);
-  payroll = payConfirmedSalary(payroll, month, row.id, decimal(89750), 'Cash', 'one', today, operations);
+  payroll = payConfirmedSalary(payroll, month, row.id, decimal(97750), 'Cash', 'one', today, operations);
   assert.equal(payroll.payments[0].method, 'Cash');
   assert.equal(salaryBalance(payroll, period, period.rows[0]).status, 'Paid');
-  assert.strictEqual(payConfirmedSalary(payroll, month, row.id, decimal(89750), 'Cash', 'one', today, operations), payroll);
-  assert.throws(() => payConfirmedSalary(payroll, month, row.id, decimal(89750), 'Cash', 'two', today, operations), /changed/);
+  assert.strictEqual(payConfirmedSalary(payroll, month, row.id, decimal(97750), 'Cash', 'one', today, operations), payroll);
+  assert.throws(() => payConfirmedSalary(payroll, month, row.id, decimal(97750), 'Cash', 'two', today, operations), /changed/);
   assert.throws(() => reviewSalary(payroll, month, period.rows[0], values, today), /already been recorded/);
 });
 
 test('simple previous balances link to tracked salaries and cannot be added twice', () => {
   const { operations, data, row } = fixture();
-  const values = { expected: 176, regular: 176, overtime: 0, extras: { ...noSalaryExtras } };
+  const values = { actualHours: 176, extras: { ...noSalaryExtras } };
   let payroll = reviewSalary(data, month, row, values, today);
   payroll = createPeriod(payroll, operations, '2026-12', 176);
   const december = rowForMonth(payroll, '2026-12');
@@ -295,7 +336,7 @@ test('adding to a legacy ready period does not confirm newly added salaries', ()
   const period = extended.periods[month];
   assert.equal(isSalaryConfirmed(period, period.rows[0]), true);
   assert.equal(isSalaryConfirmed(period, period.rows[1]), false);
-  const saved = reviewSalary(extended, month, period.rows[1], { expected: 176, regular: 160, overtime: 0, extras: { ...noSalaryExtras } });
+  const saved = reviewSalary(extended, month, period.rows[1], { actualHours: 160, extras: { ...noSalaryExtras } });
   assert.equal(isSalaryConfirmed(saved.periods[month], saved.periods[month].rows[1]), false);
 });
 
@@ -304,10 +345,10 @@ test('month-wide hours recalculate confirmed salaries and lock when the first pa
   operations.employees.push(staff('other'));
   let payroll = addEligibleEmployees(data, operations, month);
   payroll = reviewSalary(payroll, month, row, {
-    expected: 176, regular: 160, overtime: 8, extras: { ...noSalaryExtras, recognition: decimal(2000),
+    actualHours: 168, extras: { ...noSalaryExtras, recognition: decimal(2000),
       otherAddition: decimal(500), otherDeduction: decimal(300) },
   }, today);
-  assert.equal(salaryBalance(payroll, payroll.periods[month], rowForMonth(payroll, month)).net, decimal(87200));
+  assert.equal(salaryBalance(payroll, payroll.periods[month], rowForMonth(payroll, month)).net, decimal(86200));
   payroll = updatePeriodHours(payroll, month, 160);
   const period = payroll.periods[month];
   assert.deepEqual(period.rows.map((item) => item.expected), [160, 160]);
@@ -366,7 +407,7 @@ test('outsourced payment history groups paid records by transaction month and op
 
 test('dashboard salary expenses stay in their payroll period while expenditure uses payment date', () => {
   const { operations, data, row } = fixture();
-  let payroll = reviewSalary(data, month, row, { expected: 176, regular: 176, overtime: 8, extras: {
+  let payroll = reviewSalary(data, month, row, { actualHours: 184, extras: {
     ...noSalaryExtras, bonus: decimal(2000), previous: decimal(1000), deduction: decimal(1000),
   } }, today);
   const metrics = salaryMonthMetrics(payroll, month);

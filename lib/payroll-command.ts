@@ -4,7 +4,7 @@ type Method = typeof simplePaymentMethods[number];
 export type PayrollCommand =
   | { type: 'generate'; month: string; hours: number }
   | { type: 'expectedHours'; month: string; hours: number }
-  | { type: 'review'; month: string; original: SalaryRow; regular: number; overtime: number; extras: SalaryExtras }
+  | { type: 'review'; month: string; original: SalaryRow; actualHours: number; extras: SalaryExtras }
   | { type: 'salaryPayment'; month: string; rowId: string; amount: number; method: Method; id: string; date: string }
   | { type: 'createPayable' | 'editPayable'; payment: Pick<OutsourcedPayable, 'id' | 'employeeId' | 'projectId' | 'amount' | 'notes'> }
   | { type: 'removePayable'; payableId: string }

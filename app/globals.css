@@ -162,6 +162,17 @@
   }
 }
 
+@media screen {
+  html:has(#workspace-shell) {
+    overflow: hidden;
+  }
+
+  #workspace-shell {
+    position: fixed;
+    inset: 0;
+  }
+}
+
 /* Custom subtle scrollbars for dense operational grids & timelines */
 ::-webkit-scrollbar {
   width: 6px;

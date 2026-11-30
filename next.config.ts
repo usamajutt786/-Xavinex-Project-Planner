@@ -3,6 +3,7 @@ import { PHASE_DEVELOPMENT_SERVER } from 'next/constants';
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  devIndicators: { position: 'bottom-right' },
   eslint: {
     ignoreDuringBuilds: true,
   },

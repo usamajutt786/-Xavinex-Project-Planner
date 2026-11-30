@@ -10,7 +10,8 @@
     "test:payroll": "tsc --target es2022 --module commonjs --moduleResolution node --esModuleInterop --skipLibCheck --strict --outDir .next-tests/payroll tests/payroll.test.ts && node --test .next-tests/payroll/tests/payroll.test.js",
     "clean": "next clean",
     "typecheck": "tsc --noEmit --incremental false",
-    "test:integration": "node --env-file=.env.local tests/workspace.integration.mjs"
+    "test:integration": "node --env-file=.env.local tests/workspace.integration.mjs",
+    "test:projects": "tsc --target es2022 --module commonjs --moduleResolution node --esModuleInterop --skipLibCheck --strict --outDir .next-tests/projects tests/project-intake.test.ts && node --test .next-tests/projects/tests/project-intake.test.js"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

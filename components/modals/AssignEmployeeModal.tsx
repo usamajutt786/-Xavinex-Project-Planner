@@ -5,6 +5,7 @@ import { canAssign } from '../../lib/employee-roles';
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { X, AlertTriangle, CheckCircle2, ArrowRight, Users } from 'lucide-react';
+import { getStageWorkEstimate } from '../../lib/project-intake';
 import { useOperations } from '../../context/OperationsContext';
 import {
   convertDurationToHours,
@@ -59,9 +60,8 @@ export default function AssignEmployeeModal() {
 
   const defaultHours = useMemo(() => {
     if (!project || !assignModal) return 40;
-    if (assignModal.stage === 'designing') return project.designEstimateHours || 24;
-    if (assignModal.stage === 'development') return project.devEstimateHours || 64;
-    return project.qaEstimateHours || 16;
+    const stage = assignModal.stage;
+    return getStageWorkEstimate(project, stage, { designing: 24, development: 64, qa: 16 }[stage]);
   }, [project, assignModal]);
 
   const [selectedEmpId, setSelectedEmpId] = useState('');

@@ -6,6 +6,7 @@ import { useMemo, useState } from 'react';
 import { DndContext, DragOverlay, PointerSensor, useDndContext, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core';
 import { AlertTriangle, ArrowDownToLine, ArrowRight, ArrowUpRight, CalendarClock, CheckCircle2, Columns3, GripVertical, Layers3, UsersRound, X } from 'lucide-react';
 import { useOperations } from '../../context/OperationsContext';
+import { getStageWorkEstimate } from '../../lib/project-intake';
 import { previewNewAssignment } from '../../lib/scheduling-engine';
 import { compareQueueDeadlines } from '../../lib/queue-order';
 import { ASSIGNMENT_STATUS_LABEL, CATEGORY_META, PRIORITY_META, STAGE_META, STAGE_ORDER, formatHoursAsDuration, formatShortDate } from '../../lib/theme-helpers';
@@ -13,7 +14,8 @@ import type { Employee, EmployeeCategory, LifecycleStage, OperationalStage, Proj
 import { departments, field, PlanningBanner, StaffAvatar, staffStatus, staffTones } from './PlanningUI';
 
 function getStageDeadline(project: Project, maintenanceEnd?: string) {
-  return (project.currentStage === 'maintenance' && maintenanceEnd) || project.targetDeliveryDate;
+  return (project.currentStage === 'maintenance' && maintenanceEnd) || project.targetDeliveryDate
+    || project.history[project.currentStage].expectedCompletionDate;
 }
 
 type BoardLane = { id: string; label: string };
@@ -235,12 +237,7 @@ export default function DragDropPlannerView() {
       const emp = state.employees.find((e) => e.id === targetEmployeeId);
       if (!project || !emp) return;
 
-      const hrs =
-        stageOpForCategory === 'designing'
-          ? project.designEstimateHours || 24
-          : stageOpForCategory === 'development'
-          ? project.devEstimateHours || 40
-          : project.qaEstimateHours || 16;
+      const hrs = getStageWorkEstimate(project, stageOpForCategory, { designing: 24, development: 40, qa: 16 }[stageOpForCategory]);
 
       const preview = previewNewAssignment(
         state,
@@ -400,7 +397,7 @@ export default function DragDropPlannerView() {
                   project,
                   deadline: project.targetDeliveryDate,
                   overdue: Boolean(project.targetDeliveryDate && project.targetDeliveryDate < todayIso),
-                  workload: 'Est. ' + (stageOpForCategory === 'designing' ? project.designEstimateHours : stageOpForCategory === 'development' ? project.devEstimateHours : project.qaEstimateHours) + 'h',
+                  workload: getStageWorkEstimate(project, stageOpForCategory) + (project.history[stageOpForCategory].remainingHours === undefined ? 'h estimated' : 'h remaining'),
                 }} />)}
               </PlannerColumn>
               {categoryEmployees.map((employee) => {

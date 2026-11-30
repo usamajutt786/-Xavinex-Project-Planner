@@ -110,7 +110,7 @@ export default function Sidebar({ mobileOpen, closeMobile }: SidebarProps) {
       {mobileOpen && <div className="fixed inset-0 z-30 bg-black/50 md:hidden" onClick={closeMobile} aria-hidden="true" />}
       <aside
         id="workspace-sidebar"
-        className={`fixed inset-y-0 left-0 z-40 w-64 shrink-0 flex-col border-r border-white/10 bg-linear-to-b from-[#102f42] via-[#102a3b] to-[#0b1d29] text-white shadow-sm md:static md:z-auto md:flex ${mobileOpen ? 'flex' : 'hidden'} ${collapsed ? 'md:w-[68px]' : 'md:w-[244px]'}`}
+        className={`fixed inset-y-0 left-0 z-40 w-64 shrink-0 flex-col overflow-clip border-r border-white/10 bg-linear-to-b from-[#102f42] via-[#102a3b] to-[#0b1d29] text-white shadow-sm md:static md:z-auto md:flex ${mobileOpen ? 'flex' : 'hidden'} ${collapsed ? 'md:w-[68px]' : 'md:w-[244px]'}`}
       >
         <div className={`flex h-16 shrink-0 items-center gap-2.5 border-b border-white/10 px-3.5 ${collapsed ? 'md:justify-center' : ''}`}>
           <span className="relative grid size-9 shrink-0 place-items-center rounded-[10px] bg-brand-blue text-brand-ink">
@@ -126,13 +126,13 @@ export default function Sidebar({ mobileOpen, closeMobile }: SidebarProps) {
           </button>
         </div>
 
-        <nav aria-label="Main navigation" className="flex-1 space-y-4 overflow-y-auto px-3 py-4">
+        <nav aria-label="Main navigation" className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-y-contain px-3 py-4">
           {renderGroup('Overview', overview)}
           {renderGroup('Project workflow', workflow)}
           {renderGroup('Team & planning', planning)}
         </nav>
 
-        <div className="space-y-1 border-t border-white/10 p-3">
+        <div className="shrink-0 space-y-1 border-t border-white/10 p-3">
           {renderItem({ id: 'settings', label: 'Settings', icon: Settings })}
           <button
             type="button"

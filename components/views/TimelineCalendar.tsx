@@ -185,7 +185,8 @@ export default function TimelineCalendar() {
                     const projects = placeBlocks((summary?.allAssignments ?? []).filter((assignment) => matchesProject(assignment.projectId)).map((assignment) => ({
                       id: assignment.id,
                       label: assignment.project.name,
-                      details: STAGE_META[assignment.stage].label + ' · ' + ASSIGNMENT_STATUS_LABEL[assignment.status] + ' · ' + PRIORITY_META[assignment.project.priority].label + ' priority · ' + assignment.remainingHours + 'h remaining',
+                      details: STAGE_META[assignment.stage].label + ' · ' + ASSIGNMENT_STATUS_LABEL[assignment.status] + ' · ' + PRIORITY_META[assignment.project.priority].label + ' priority · ' + assignment.remainingHours + 'h remaining'
+                        + (assignment.expectedCompletionDate ? ' · Expected ' + formatShortDate(assignment.expectedCompletionDate) : ''),
                       start: assignment.computedStartDate,
                       end: assignment.computedEndDate,
                       stage: assignment.stage,
