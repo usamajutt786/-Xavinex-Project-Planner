@@ -12,7 +12,7 @@ import {
   PlayCircle,
   AlertTriangle,
   ArrowUpRight,
-  CalendarClock,
+  Forward,
   ShieldCheck,
 } from 'lucide-react';
 import { useOperations } from '../../context/OperationsContext';
@@ -23,9 +23,11 @@ import {
 } from '../../lib/theme-helpers';
 import type { MaintenanceDurationType } from '../../lib/types';
 import {
-  ACTION, Breakdown, FIELD, PANEL, PROJECT_LINK, SECONDARY, Spotlight,
-  StatusBadge, type BreakdownItem, type Tone,
+  ACTION, FIELD, PANEL, PROJECT_LINK, SECONDARY,
+  StatusBadge, type Tone,
 } from './OperationsOverview';
+import { getWorkflowLane, getWorkflowRisk } from '../../lib/project-workflow';
+import { LifecycleTrack } from './WorkflowBoard';
 
 export default function MaintenanceCenter() {
   const {
@@ -52,6 +54,8 @@ export default function MaintenanceCenter() {
     null
   );
   const [weeklyHrsDraft, setWeeklyHrsDraft] = useState('4');
+  const [view, setView] = useState<'coverage' | 'handoffs'>('coverage');
+  const [coverageFilter, setCoverageFilter] = useState<'all' | 'ending' | 'unassigned' | 'hold'>('all');
 
   const query = globalSearch.trim().toLowerCase();
   const empMap = useMemo(
@@ -96,25 +100,15 @@ export default function MaintenanceCenter() {
     [state.projects, query]
   );
 
-  const nextExpiry = maintenanceProjects.find(({ activeMaintenance }) =>
-    activeMaintenance && activeMaintenance.status !== 'completed' && activeMaintenance.endDate >= todayIso
-  );
-  const coverage: BreakdownItem[] = [
-    { label: 'Active', count: 0, tone: 'blue' },
-    { label: 'Expiring soon', count: 0, tone: 'orange' },
-    { label: 'Extended', count: 0, tone: 'softBlue' },
-    { label: 'On hold', count: 0, tone: 'slate' },
-  ];
-  for (const { activeMaintenance: record } of maintenanceProjects) {
-    const status = record!.status;
-    const item = status === 'expired' ? { label: 'Expired', tone: 'red' as const }
-      : status === 'completed' ? { label: 'Completed', tone: 'green' as const }
-      : status === 'expiring_soon' ? coverage[1] : record!.onHold ? coverage[3]
-      : status === 'extended' ? coverage[2] : coverage[0];
-    const existing = coverage.find(({ label }) => label === item.label);
-    if (existing) existing.count++;
-    else coverage.push({ ...item, count: 1 });
-  }
+  const coverageFilters = [
+    { id: 'all', label: 'All coverage', items: maintenanceProjects },
+    { id: 'ending', label: 'Ending soon or expired', items: maintenanceProjects.filter((forecast) => getWorkflowRisk(forecast.project, forecast, todayIso, state.settings.maintenanceWarningDays)) },
+    { id: 'unassigned', label: 'Unassigned', items: maintenanceProjects.filter(({ activeMaintenance }) => !activeMaintenance?.developerIds.length) },
+    { id: 'hold', label: 'On hold', items: maintenanceProjects.filter(({ activeMaintenance }) => activeMaintenance?.onHold) },
+  ] as const;
+  const visibleCoverage = coverageFilters.find(({ id }) => id === coverageFilter)?.items ?? maintenanceProjects;
+  const isReady = (project: (typeof qaReadyProjects)[number]) => getWorkflowLane(project, schedule.projectForecasts[project.id]) === 'handoff';
+  const qaProjects = [...qaReadyProjects].sort((a, b) => Number(isReady(b)) - Number(isReady(a)));
 
   const handleCopyClientMsg = async (
     projectName: string,
@@ -138,48 +132,30 @@ export default function MaintenanceCenter() {
   };
 
   return (
-    <div className="mx-auto max-w-[1440px] space-y-5">
-      <div className="grid gap-4 lg:grid-cols-[1.1fr_1fr]">
-        <Spotlight
-          icon={CalendarClock}
-          label="Next coverage expiration"
-          title={nextExpiry?.project.name ?? 'No upcoming expiration'}
-          warm={nextExpiry?.activeMaintenance?.status === 'expiring_soon'}
-          details={nextExpiry ? <>
-            <span>{nextExpiry.project.clientName}</span>
-            {nextExpiry.activeMaintenance?.onHold && <StatusBadge tone="slate">On hold</StatusBadge>}
-            {nextExpiry.maintenanceRemainingDays !== undefined && (
-              <StatusBadge tone={nextExpiry.activeMaintenance?.status === 'expiring_soon' ? 'orange' : 'blue'}>
-                {nextExpiry.maintenanceRemainingDays === 0 ? 'Ends today' : `${nextExpiry.maintenanceRemainingDays} ${nextExpiry.maintenanceRemainingDays === 1 ? 'day' : 'days'} left`}
-              </StatusBadge>
-            )}
-          </> : 'Scheduled coverage end dates will appear here.'}
-          date={nextExpiry ? { label: 'Coverage ends', value: formatLongDate(nextExpiry.activeMaintenance?.endDate) } : undefined}
-          onOpen={nextExpiry ? () => openProjectDrawer(nextExpiry.project.id) : undefined}
-        />
-        <Breakdown title="Coverage status" total={`${maintenanceProjects.length} ${maintenanceProjects.length === 1 ? 'commitment' : 'commitments'}`} items={coverage} />
+    <section aria-labelledby="coverage-heading" className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="coverage-heading" className="font-display text-lg font-bold tracking-tight">Maintenance coverage</h2>
+        <div role="group" aria-label="Maintenance view" className="flex gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-900">
+          <button type="button" aria-pressed={view === 'coverage'} onClick={() => setView('coverage')} className={`${ACTION} ${view === 'coverage' ? 'bg-white text-brand-link shadow-xs dark:bg-blue-950 dark:text-brand-light-blue' : 'text-slate-600 dark:text-slate-300'}`}><ShieldCheck aria-hidden="true" className="size-4" /> Coverage</button>
+          <button type="button" aria-pressed={view === 'handoffs'} onClick={() => setView('handoffs')} className={`${ACTION} ${view === 'handoffs' ? 'bg-white text-brand-link shadow-xs dark:bg-blue-950 dark:text-brand-light-blue' : 'text-slate-600 dark:text-slate-300'}`}><Forward aria-hidden="true" className="size-4" /> QA handoffs</button>
+        </div>
       </div>
 
-      <section aria-labelledby="coverage-heading" className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="coverage-heading" className="flex items-center gap-2 font-display text-base font-bold"><ShieldCheck aria-hidden="true" className="size-[18px] text-brand-link dark:text-brand-light-blue" /> Maintenance coverage</h2>
-          {qaReadyProjects.length > 0 && (
-            <button type="button" onClick={() => {
-              const handoffs = document.getElementById('maintenance-handoffs');
-              handoffs?.focus({ preventScroll: true });
-              handoffs?.scrollIntoView({ block: 'start' });
-            }} className={SECONDARY}>
-              QA handoffs ({qaReadyProjects.length}) <ArrowUpRight aria-hidden="true" className="size-3.5" />
+      {view === 'coverage' && <>
+        <div role="group" aria-label="Coverage status" className="flex flex-wrap gap-1.5">
+          {coverageFilters.map(({ id, label, items }) => (
+            <button key={id} type="button" aria-pressed={coverageFilter === id} onClick={() => setCoverageFilter(id)} className={`${SECONDARY} ${coverageFilter === id ? 'border-brand-blue text-brand-link dark:border-brand-blue dark:text-brand-light-blue' : ''}`}>
+              {label} <span className={`rounded-md px-1.5 py-0.5 tabular-nums ${id === 'ending' && items.length ? 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>{items.length}</span>
             </button>
-          )}
+          ))}
         </div>
-      {maintenanceProjects.length === 0 ? (
+      {visibleCoverage.length === 0 ? (
         <div className={`${PANEL} p-7 text-center text-sm text-slate-500 dark:text-slate-400`}>
-          No active maintenance commitments right now.
+          {coverageFilter === 'all' ? 'No maintenance coverage matches this view.' : 'No coverage matches this status.'}
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          {maintenanceProjects.map((f) => {
+          {visibleCoverage.map((f) => {
             const rec = f.activeMaintenance!;
             const statusMeta = MAINTENANCE_STATUS_META[rec.status];
             const totalDays = f.maintenanceTotalDays || 30;
@@ -215,6 +191,7 @@ export default function MaintenanceCenter() {
                       <StatusBadge tone={statusTone}>{statusMeta.label}</StatusBadge>
                       {rec.onHold && <StatusBadge tone="slate">On hold</StatusBadge>}
                     </div>
+                    <div className="mt-2 max-w-40"><LifecycleTrack project={f.project} /></div>
                   </div>
                   <div className={`rounded-xl border px-3 py-2 ${urgent ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300' : expiring ? 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300' : 'border-blue-200 bg-blue-50 text-brand-link dark:border-blue-900 dark:bg-blue-950 dark:text-brand-light-blue'}`}>
                     <p className="font-display text-base font-bold tabular-nums">
@@ -444,26 +421,28 @@ export default function MaintenanceCenter() {
           })}
         </div>
       )}
-      </section>
+      </>}
 
-      {qaReadyProjects.length > 0 && (
+      {view === 'handoffs' && (
         <section aria-labelledby="maintenance-handoffs" className={PANEL}>
           <div className="border-b border-slate-200 px-4 py-3 dark:border-slate-800">
             <h2 id="maintenance-handoffs" tabIndex={-1} className="flex items-center gap-2 font-display text-base font-bold"><Wrench aria-hidden="true" className="size-[18px] text-brand-link dark:text-brand-light-blue" /> Start maintenance from QA</h2>
           </div>
           <ul className="divide-y divide-slate-200 dark:divide-slate-800">
-            {qaReadyProjects.map((project) => (
+            {qaProjects.map((project) => (
               <li key={project.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
                 <div className="min-w-0">
                   <button type="button" onClick={() => openProjectDrawer(project.id)} className={`${PROJECT_LINK} text-sm`}>{project.name}<ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0 text-slate-400" /></button>
                   <p className="text-xs text-slate-500 dark:text-slate-400">{project.clientName}</p>
+                  <div className="mt-1.5"><StatusBadge tone={isReady(project) ? 'green' : 'blue'}>{isReady(project) ? 'Ready for maintenance' : 'In QA'}</StatusBadge></div>
                 </div>
                 <button type="button" onClick={() => openMaintenanceModal(project.id)} className={`${ACTION} action-primary`}><Wrench aria-hidden="true" className="size-3.5" /> Start Maintenance</button>
               </li>
             ))}
           </ul>
+          {!qaProjects.length && <p className="p-7 text-center text-sm text-slate-500 dark:text-slate-400">No active QA projects match this view.</p>}
         </section>
       )}
-    </div>
+    </section>
   );
 }

@@ -22,28 +22,28 @@ const NAV_TITLES: Record<NavSection, { title: string; subtitle: string }> = {
     subtitle: '',
   },
   all_projects: {
-    title: 'All Projects',
-    subtitle: 'Complete list of projects across every lifecycle stage',
+    title: 'Project Workflow',
+    subtitle: '',
   },
   project_checklists: {
     title: 'Project Checklists',
     subtitle: 'Project onboarding and internal handover',
   },
   designing: {
-    title: 'Designing',
-    subtitle: 'Unassigned design projects, designer queues, and completion schedule',
+    title: 'Project Workflow',
+    subtitle: '',
   },
   development: {
-    title: 'Development',
-    subtitle: 'Developer ownership, personal queues, parallel workloads, and unassigned intake',
+    title: 'Project Workflow',
+    subtitle: '',
   },
   qa: {
-    title: 'QA & Testing',
-    subtitle: 'Testing queues, release verification, and maintenance handoff',
+    title: 'Project Workflow',
+    subtitle: '',
   },
   maintenance: {
-    title: 'Maintenance',
-    subtitle: 'Calendar-based maintenance commitments, expiry tracking, and reserved capacity',
+    title: 'Project Workflow',
+    subtitle: '',
   },
   overall_queue: {
     title: 'Overall Project Queue',
@@ -68,7 +68,7 @@ const NAV_TITLES: Record<NavSection, { title: string; subtitle: string }> = {
   },
   capacity: {
     title: 'Capacity & Forecasting',
-    subtitle: 'Weekly staffing capacity, booked work, and unstaffed demand',
+    subtitle: 'Today’s availability, team workload, and weekly capacity',
   },
   settings: {
     title: 'Settings',

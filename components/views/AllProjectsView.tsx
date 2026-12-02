@@ -11,26 +11,26 @@ import {
   Play,
   Archive,
   Wrench,
-  AlertTriangle,
   ArrowUpRight,
-  CalendarClock,
   ChevronDown,
   ListFilter,
-  FolderKanban,
+  Columns3,
+  List,
 } from 'lucide-react';
 import { useOperations } from '../../context/OperationsContext';
+import { getWorkflowRisk } from '../../lib/project-workflow';
 import {
   MAINTENANCE_STATUS_META,
   STAGE_META,
   STAGE_ORDER,
   formatHoursAsDuration,
   formatShortDate,
-  formatLongDate,
 } from '../../lib/theme-helpers';
 import {
-  ACTION, Breakdown, FIELD, getProjectStatus, PANEL, PrioritySelect,
-  PROJECT_LINK, SECONDARY, Spotlight, StageBadge, StatusBadge, type BreakdownItem,
+  ACTION, FIELD, getProjectStatus, PANEL, PrioritySelect,
+  PROJECT_LINK, SECONDARY, StageBadge, StatusBadge,
 } from './OperationsOverview';
+import WorkflowBoard, { LifecycleTrack } from './WorkflowBoard';
 import type {
   LifecycleStage,
   OperationalStage,
@@ -66,6 +66,8 @@ export default function AllProjectsView() {
   const [clientFilter, setClientFilter] = useState<string>('all');
   const [completionBefore, setCompletionBefore] = useState('');
   const [actionsProjectId, setActionsProjectId] = useState<string | null>(null);
+  const [view, setView] = useState<'board' | 'list'>('board');
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const clients = useMemo(
     () =>
@@ -122,25 +124,6 @@ export default function AllProjectsView() {
     const forecast = schedule.projectForecasts[project.id];
     return { project, forecast, status: getProjectStatus(project, forecast) };
   });
-  const breakdown: BreakdownItem[] = [
-    { label: 'In progress', count: 0, tone: 'blue' },
-    { label: 'Queued', count: 0, tone: 'softBlue' },
-    { label: 'Unassigned', count: 0, tone: 'orange' },
-    { label: 'Overdue', count: 0, tone: 'red' },
-    { label: 'Completed', count: 0, tone: 'green' },
-  ];
-  for (const { status } of rows) {
-    const item = breakdown.find(({ label }) => label === status.label);
-    if (item) item.count++;
-    else breakdown.push({ ...status, count: 1 });
-  }
-  const overdue = rows.find(({ status }) => status.label === 'Overdue');
-  const upcoming = rows.filter(({ project, forecast }) =>
-    project.overallStatus === 'active' && Boolean(forecast?.currentStageEndDate && forecast.currentStageEndDate >= todayIso)
-  ).sort((a, b) => a.forecast!.currentStageEndDate!.localeCompare(b.forecast!.currentStageEndDate!))[0];
-  const featured = overdue ?? upcoming ?? rows.find(({ status }) => status.label === 'Unassigned');
-  const featuredDate = featured?.forecast?.currentStageEndDate;
-
   const grid = 'lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1.05fr)_minmax(0,0.9fr)_minmax(0,0.7fr)_minmax(0,1fr)_auto]';
   const resettable = localSearch || stageFilter !== 'all' || empFilter !== 'all' || priorityFilter !== 'all' ||
     clientFilter !== 'all' || statusFilter !== 'all_non_archived' || completionBefore;
@@ -155,26 +138,24 @@ export default function AllProjectsView() {
   };
 
   return (
-    <div className="mx-auto max-w-[1440px] space-y-5">
-      <div className="grid gap-4 lg:grid-cols-[1.1fr_1fr]">
-        <Spotlight
-          icon={overdue ? AlertTriangle : CalendarClock}
-          label={overdue ? 'Needs attention' : upcoming ? 'Next stage completion' : featured ? 'Awaiting assignment' : 'Project overview'}
-          title={featured?.project.name ?? 'No project to highlight'}
-          warm={Boolean(overdue || featured?.status.label === 'Unassigned')}
-          details={featured ? <>
-            <StageBadge stage={featured.project.currentStage} />
-            <span>{featured.project.clientName}</span>
-          </> : 'Projects appear here as they move through the workflow.'}
-          date={featuredDate ? { label: overdue ? 'Expected finish' : 'Forecast finish', value: formatLongDate(featuredDate) } : undefined}
-          onOpen={featured ? () => openProjectDrawer(featured.project.id) : undefined}
-        />
-        <Breakdown title="Project status" total={`${rows.length} matching ${rows.length === 1 ? 'project' : 'projects'}`} items={breakdown} />
+    <section aria-labelledby="portfolio-title" className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <h2 id="portfolio-title" className="font-display text-lg font-bold tracking-tight">Project portfolio</h2>
+          <StatusBadge tone="slate">{rows.length} shown</StatusBadge>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div role="group" aria-label="Portfolio view" className="flex gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-900">
+            <button type="button" aria-pressed={view === 'board'} onClick={() => setView('board')} className={`${ACTION} ${view === 'board' ? 'bg-white text-brand-link shadow-xs dark:bg-blue-950 dark:text-brand-light-blue' : 'text-slate-600 dark:text-slate-300'}`}><Columns3 aria-hidden="true" className="size-4" /> Board</button>
+            <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')} className={`${ACTION} ${view === 'list' ? 'bg-white text-brand-link shadow-xs dark:bg-blue-950 dark:text-brand-light-blue' : 'text-slate-600 dark:text-slate-300'}`}><List aria-hidden="true" className="size-4" /> List</button>
+          </div>
+          <button type="button" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)} className={SECONDARY}><ListFilter aria-hidden="true" className="size-4" />{resettable ? 'Filters applied' : 'Filters'}</button>
+        </div>
       </div>
 
-      <section aria-label="Project filters" className={`${PANEL} space-y-3 p-4`}>
+      {filtersOpen && <section aria-label="Project filters" className={`${PANEL} space-y-3 p-4`}>
         <div className="flex items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 text-sm font-bold"><ListFilter aria-hidden="true" className="size-4 text-brand-link dark:text-brand-light-blue" /> Project filters</h2>
+          <h3 className="text-sm font-bold">Project filters</h3>
           {resettable && <button type="button" onClick={resetFilters} className="text-xs font-semibold text-brand-link hover:underline dark:text-brand-light-blue">Clear filters</button>}
         </div>
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 2xl:grid-cols-[1.6fr_repeat(6,minmax(0,1fr))]">
@@ -228,13 +209,9 @@ export default function AllProjectsView() {
             <input type="date" value={completionBefore} onChange={(event) => setCompletionBefore(event.target.value)} className={FIELD} />
           </label>
         </div>
-      </section>
+      </section>}
 
-      <section aria-labelledby="portfolio-list-title" className={PANEL}>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3.5 dark:border-slate-800">
-          <h2 id="portfolio-list-title" className="flex items-center gap-2 font-display text-base font-bold"><FolderKanban aria-hidden="true" className="size-[18px] text-brand-link dark:text-brand-light-blue" /> Project portfolio</h2>
-          <span className="text-xs text-slate-500 dark:text-slate-400">{rows.length} shown</span>
-        </div>
+      {view === 'board' ? <WorkflowBoard projects={filtered} /> : <div className={PANEL}>
         {rows.length === 0 ? (
           <p className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">No projects match the selected filters.</p>
         ) : (
@@ -250,17 +227,19 @@ export default function AllProjectsView() {
                 const isOpStage = p.currentStage === 'designing' || p.currentStage === 'development' || p.currentStage === 'qa';
                 const maintenance = forecast?.activeMaintenance;
                 const finish = forecast?.currentStageEndDate ?? forecast?.forecastOverallDeliveryDate;
+                const risk = getWorkflowRisk(p, forecast, todayIso, state.settings.maintenanceWarningDays);
                 const expanded = actionsProjectId === p.id;
                 const assign = () => openAssignModal({ projectId: p.id, stage: p.currentStage as OperationalStage });
 
                 return (
-                  <li key={p.id} className={forecast?.isOverdue ? 'border-l-2 border-l-error bg-red-50/40 dark:bg-red-950/15' : ''}>
+                  <li key={p.id} className={risk?.severity === 'red' ? 'border-l-2 border-l-error bg-red-50/40 dark:bg-red-950/15' : ''}>
                     <div className={`grid grid-cols-2 items-start gap-x-3 gap-y-3 px-4 py-3.5 lg:items-center ${grid}`}>
                       <div className="col-span-2 min-w-0 lg:col-span-1">
                         <button type="button" onClick={() => openProjectDrawer(p.id)} className={`${PROJECT_LINK} text-sm`}>
                           <span className="wrap-anywhere">{p.name}</span><ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0 text-slate-400" />
                         </button>
                         <p className="mt-0.5 wrap-anywhere text-xs text-slate-500 dark:text-slate-400">{p.clientName}</p>
+                        <div className="mt-2 max-w-36"><LifecycleTrack project={p} /></div>
                       </div>
                       <div className="flex min-w-0 flex-col items-start gap-1"><StageBadge stage={p.currentStage} /><StatusBadge tone={status.tone}>{status.label}</StatusBadge></div>
                       <div className="min-w-0 text-xs">
@@ -279,6 +258,7 @@ export default function AllProjectsView() {
                             : finish ? (p.overallStatus === 'paused' ? 'If resumed · ' : '') + formatShortDate(finish) : 'No forecast'}
                         </p>
                         {p.targetDeliveryDate && <p className="text-slate-500 dark:text-slate-400">Target {formatShortDate(p.targetDeliveryDate)}</p>}
+                        {risk && risk.label !== status.label && <StatusBadge tone={risk.severity}>{risk.label}</StatusBadge>}
                       </div>
                       <button type="button" onClick={() => setActionsProjectId(expanded ? null : p.id)} aria-expanded={expanded} aria-label={`Actions for ${p.name}`} className={`${SECONDARY} w-fit lg:w-[74px]`}>
                         Actions <ChevronDown aria-hidden="true" className={`size-3.5 shrink-0 ${expanded ? 'rotate-180' : ''}`} />
@@ -314,7 +294,7 @@ export default function AllProjectsView() {
             </ul>
           </>
         )}
-      </section>
-    </div>
+      </div>}
+    </section>
   );
 }

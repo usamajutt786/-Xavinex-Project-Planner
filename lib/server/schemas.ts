@@ -115,6 +115,7 @@ export const salary = z.strictObject({
   repayments: z.array(z.strictObject({ loanId: id, amount: money })).max(1000),
   carries: z.array(z.strictObject({ from: id, amount: money })).max(1000),
   method: z.string().max(240), hold: z.boolean(), confirmedAt: timestamp.nullable().optional(), extras: extras.optional(),
+  addedAfterFinalization: z.literal(true).optional(),
 });
 const period = z.strictObject({
   month, status: z.enum(['Draft', 'Ready for Payment', 'Finalized']), expectedOverride: monthlyHours.optional(), dueDate: date,

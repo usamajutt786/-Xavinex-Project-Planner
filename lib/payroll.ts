@@ -89,6 +89,7 @@ export interface SalaryRow {
   method: string;
   hold: boolean;
   confirmedAt?: string | null;
+  addedAfterFinalization?: true;
   extras?: SalaryExtras;
 }
 
@@ -292,11 +293,15 @@ export function createPeriod(data: PayrollData, operations: OperationsState, mon
 
 export function addEligibleEmployees(data: PayrollData, operations: OperationsState, month: string) {
   const period = data.periods[month];
-  if (!period || period.status === 'Finalized') throw new Error('Employees can only be added to an open payroll month.');
+  if (!period) throw new Error('Generate payroll for this month before syncing employees.');
   const existingIds = new Set(period.rows.map((row) => row.employeeId));
   const added = eligibleSalaryRows(data, operations, month, period.expectedOverride)
     .filter((row) => !existingIds.has(row.employeeId))
-    .map((row) => period.status === 'Ready for Payment' ? { ...row, confirmedAt: null } : row);
+    .map((row): SalaryRow => ({
+      ...row,
+      confirmedAt: null,
+      ...(period.status === 'Finalized' && { addedAfterFinalization: true }),
+    }));
   return added.length ? { ...data, periods: { ...data.periods, [month]: { ...period, rows: [...period.rows, ...added] } } } : data;
 }
 
@@ -443,6 +448,10 @@ export function isSalaryConfirmed(period: PayrollPeriod, row: SalaryRow) {
   return !row.hold && (Boolean(row.confirmedAt) || (row.confirmedAt === undefined && period.status !== 'Draft'));
 }
 
+export function isPendingSupplementalSalary(row: SalaryRow) {
+  return row.addedAfterFinalization === true && row.confirmedAt === null;
+}
+
 export function reviewSalary(
   data: PayrollData, month: string, original: SalaryRow,
   values: { actualHours: number; extras: SalaryExtras },
@@ -466,7 +475,7 @@ export function reviewSalary(
     ...current, ...values,
     confirmedAt: confirmedAt ?? current.confirmedAt, hold: confirmedAt ? false : current.hold,
   });
-  if (period.status === 'Finalized') {
+  if (period.status === 'Finalized' && !isPendingSupplementalSalary(current)) {
     // A hold on a legacy record can be released without reopening its figures.
     if (!confirmedAt || !current.hold) throw new Error('This salary period is closed.');
     row = { ...current, confirmedAt, hold: false };

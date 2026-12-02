@@ -1,11 +1,11 @@
 'use client';
 
 import { useRef, useState, type FormEvent } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, RefreshCw } from 'lucide-react';
 import { useOperations } from '../../context/OperationsContext';
 import { usePayroll } from '../../context/PayrollContext';
 import {
-  actualWorkingHours, calculateSalary, decimal, isSalaryConfirmed, noSalaryExtras, positive,
+  actualWorkingHours, calculateSalary, decimal, isPendingSupplementalSalary, isSalaryConfirmed, noSalaryExtras, positive,
   salaryBalance, sum, withActualWorkingHours, type PayrollPeriod, type SalaryRow,
 } from '../../lib/payroll';
 import { panel, secondaryButton } from '../views/PlanningUI';
@@ -27,7 +27,7 @@ function SalaryEditor({ period, row, close }: { period: PayrollPeriod; row: Sala
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
   const recorded = salaryBalance(payroll, period, row);
-  const readOnly = period.status === 'Finalized' || recorded.transferred > 0 || recorded.moved > 0;
+  const readOnly = (period.status === 'Finalized' && !isPendingSupplementalSalary(row)) || recorded.transferred > 0 || recorded.moved > 0;
   function values() {
     return {
       actualHours: decimal(actual || 0) / 100,
@@ -97,11 +97,12 @@ function SalaryEditor({ period, row, close }: { period: PayrollPeriod; row: Sala
 }
 
 export default function MonthlySalaries({ month, selectMonth }: { month: string; selectMonth: (month: string) => void }) {
-  const { state, pushToast } = useOperations();
+  const { saving: workspaceSaving, pushToast } = useOperations();
   const { payroll, change } = usePayroll();
   const [modal, setModal] = useState<{ type: 'edit' | 'pay'; row: SalaryRow; amount: number }>();
   const [hoursDialog, setHoursDialog] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const period = payroll.periods[month];
   const locked = payroll.payments.some((payment) => payment.salaryId && payment.period === month);
   const entries = period?.rows.map((row) => {
@@ -128,11 +129,23 @@ export default function MonthlySalaries({ month, selectMonth }: { month: string;
     } finally { setSaving(false); }
   }
 
+  async function syncEmployees() {
+    if (syncing || workspaceSaving) return;
+    setSyncing(true);
+    try {
+      if (await change('Synced payroll employees', month, { type: 'addEligible', month })) {
+        pushToast({ type: 'success', title: 'Employees synced', description: `All eligible in-house employees are listed for ${monthLabel(month)}.` });
+      }
+    } finally {
+      setSyncing(false);
+    }
+  }
+
   function actions(entry: typeof entries[number]) {
     const { row, balance, confirmed } = entry;
     return <div className="flex flex-wrap gap-2">
       <button type="button" className={secondaryButton} onClick={() => setModal({ type: 'edit', row, amount: 0 })}>
-        {period?.status === 'Finalized' || balance.transferred || balance.moved ? 'View Payroll' : 'Edit Payroll'}
+        {(period?.status === 'Finalized' && !isPendingSupplementalSalary(row)) || balance.transferred || balance.moved ? 'View Payroll' : 'Edit Payroll'}
       </button>
       {confirmed && balance.outstanding > 0 && <button type="button" className={primary}
         onClick={() => setModal({ type: 'pay', row, amount: balance.outstanding })}>Record Payment</button>}
@@ -148,7 +161,13 @@ export default function MonthlySalaries({ month, selectMonth }: { month: string;
           {period && <p className="text-xs text-slate-500">{entries.length} employees{period.expectedOverride ? ' · ' + period.expectedOverride + ' expected hours' : ''}</p>}
         </div>
         {!period && <button type="button" className={primary} onClick={() => setHoursDialog(true)}><Plus size={15} /> Generate Payroll</button>}
-        {period && !locked && <button type="button" className={secondaryButton} onClick={() => setHoursDialog(true)}>Update Expected Hours</button>}
+        {period && <div className="flex flex-wrap gap-2">
+          {!locked && <button type="button" className={secondaryButton} onClick={() => setHoursDialog(true)}>Update Expected Hours</button>}
+          <button type="button" className={`${secondaryButton} disabled:opacity-50`} disabled={syncing || workspaceSaving} onClick={syncEmployees}>
+            <RefreshCw size={15} aria-hidden="true" className={syncing ? 'motion-safe:animate-spin' : undefined} />
+            {syncing ? 'Syncing Employees…' : 'Sync Employees'}
+          </button>
+        </div>}
       </header>
       {!period ? <Empty>Payroll hasn’t been generated for this month.</Empty> : <>
         <dl className="grid grid-cols-3 gap-3 bg-slate-50 px-4 py-3 dark:bg-slate-950 sm:px-5">
@@ -161,7 +180,7 @@ export default function MonthlySalaries({ month, selectMonth }: { month: string;
               <button type="button" className="text-left text-sm font-extrabold" onClick={() => setModal({ type: 'edit', row: entry.row, amount: 0 })}>
                 {entry.row.name}<span className="block text-xs font-medium text-slate-500">{entry.row.role}</span>
               </button>
-              <div className="flex gap-1"><Badge status={entry.confirmed ? 'Calculated' : 'Pending'} /><Badge status={entry.paymentStatus} /></div>
+              <div className="flex flex-wrap gap-1"><Badge status={entry.confirmed ? 'Calculated' : 'Pending Adjustment'} /><Badge status={entry.paymentStatus} /></div>
             </div>
             <dl className="grid grid-cols-2 gap-2">
               <div><dt className="text-slate-500">Basic Salary</dt><dd>{pkr(entry.row.basic)}</dd></div>
@@ -180,7 +199,7 @@ export default function MonthlySalaries({ month, selectMonth }: { month: string;
               <td>{entry.row.role}</td><td className="whitespace-nowrap">{pkr(entry.row.basic)}</td><td>{entry.row.expected}</td>
               <td>{entry.confirmed || entry.balance.totalHours ? entry.balance.totalHours : '—'}</td>
               <td className="whitespace-nowrap font-bold">{entry.confirmed ? pkr(entry.balance.net) : '—'}</td>
-              <td><Badge status={entry.confirmed ? 'Calculated' : 'Pending'} /></td><td><Badge status={entry.paymentStatus} /></td><td>{actions(entry)}</td>
+              <td><Badge status={entry.confirmed ? 'Calculated' : 'Pending Adjustment'} /></td><td><Badge status={entry.paymentStatus} /></td><td>{actions(entry)}</td>
             </tr>)}</tbody>
           </table>
         </div>

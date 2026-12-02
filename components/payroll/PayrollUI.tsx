@@ -49,7 +49,7 @@ export function InlineNumber({ value, label, onCommit, moneyValue = false, max =
 
 export function Badge({ status }: { status: string }) {
   const color = ['Paid', 'Finalized', 'Repaid'].includes(status) ? 'text-emerald-700 bg-emerald-50 dark:bg-emerald-950 dark:text-emerald-300'
-    : ['Partially Paid', 'Due', 'On Hold', 'Pending', 'Unpaid'].includes(status) ? 'text-amber-800 bg-amber-50 dark:bg-amber-950 dark:text-amber-300'
+    : ['Partially Paid', 'Due', 'On Hold', 'Pending', 'Pending Adjustment', 'Unpaid'].includes(status) ? 'text-amber-800 bg-amber-50 dark:bg-amber-950 dark:text-amber-300'
     : 'text-brand-link bg-blue-50 dark:bg-blue-950 dark:text-brand-light-blue';
   return <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold ${color}`}>{status}</span>;
 }

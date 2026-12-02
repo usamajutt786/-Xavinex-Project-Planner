@@ -21,18 +21,19 @@ import {
   ListOrdered,
   Users,
   SlidersHorizontal,
+  Columns3,
 } from 'lucide-react';
 import { getStageWorkEstimate } from '../../lib/project-intake';
+import { getWorkflowLane } from '../../lib/project-workflow';
 import { useOperations } from '../../context/OperationsContext';
 import { canReorderQueueItems } from '../../lib/queue-order';
 import {
   ASSIGNMENT_STATUS_LABEL,
-  AVAILABILITY_META,
   CATEGORY_META,
   STAGE_META,
+  STAGE_ORDER,
   formatHoursAsDuration,
   formatShortDate,
-  formatLongDate,
 } from '../../lib/theme-helpers';
 import type {
   EmployeeCategory,
@@ -40,9 +41,11 @@ import type {
   AssignmentStatus,
 } from '../../lib/types';
 import {
-  ACTION, Breakdown, FIELD, getProjectStatus, PANEL, PriorityBadge, PrioritySelect,
-  PROJECT_LINK, SECONDARY, Spotlight, StageBadge, StatusBadge, type BreakdownItem, type Tone,
+  ACTION, FIELD, getProjectStatus, PANEL, PriorityBadge, PrioritySelect,
+  PROJECT_LINK, SECONDARY, StageBadge, StatusBadge, type Tone,
 } from './OperationsOverview';
+import WorkflowBoard from './WorkflowBoard';
+import { WorkflowAvailability } from '../layout/ProjectWorkflow';
 
 const ASSIGNMENT_TONE: Record<AssignmentStatus, Tone> = {
   in_progress: 'blue', queued: 'softBlue', paused: 'slate', ready_for_next: 'orange', completed: 'green',
@@ -70,8 +73,8 @@ export default function StageModuleView({ stage }: StageModuleViewProps) {
     transitionProjectStage,
   } = useOperations();
 
-  const [viewMode, setViewMode] = useState<'employees' | 'completion_queue'>(
-    'employees'
+  const [viewMode, setViewMode] = useState<'projects' | 'employees' | 'completion_queue'>(
+    'projects'
   );
   const [expandedEmpIds, setExpandedEmpIds] = useState<Record<string, boolean>>(
     {}
@@ -87,12 +90,6 @@ export default function StageModuleView({ stage }: StageModuleViewProps) {
 
   const stageMeta = STAGE_META[stage];
   const roleSingular = CATEGORY_META[category].singularLabel;
-  const nextStage =
-    stage === 'designing'
-      ? 'development'
-      : stage === 'development'
-      ? 'qa'
-      : 'maintenance';
   const prevStage =
     stage === 'designing'
       ? 'locked'
@@ -110,9 +107,10 @@ export default function StageModuleView({ stage }: StageModuleViewProps) {
           p.overallStatus !== 'archived' &&
           (!query ||
             p.name.toLowerCase().includes(query) ||
-            p.clientName.toLowerCase().includes(query))
+            p.clientName.toLowerCase().includes(query) ||
+            schedule.projectForecasts[p.id]?.assignedEmployees.some(({ name }) => name.toLowerCase().includes(query)))
       ),
-    [state.projects, stage, query]
+    [state.projects, stage, query, schedule]
   );
 
   const unassignedProjects = useMemo(
@@ -139,82 +137,44 @@ export default function StageModuleView({ stage }: StageModuleViewProps) {
       );
   }, [stageProjects, schedule]);
 
-  const upcoming = completionQueue.find((forecast) =>
-    forecast.project.overallStatus === 'active' && !forecast.isOverdue &&
-    forecast.currentStageEndDate && forecast.currentStageEndDate >= todayIso
-  );
-  const statusBreakdown: BreakdownItem[] = [
-    { label: 'In progress', count: 0, tone: 'blue' },
-    { label: 'Queued', count: 0, tone: 'softBlue' },
-    { label: 'Unassigned', count: 0, tone: 'orange' },
-    { label: 'Overdue', count: 0, tone: 'red' },
-  ];
-  for (const project of stageProjects) {
-    const status = getProjectStatus(project, schedule.projectForecasts[project.id]);
-    const item = statusBreakdown.find(({ label }) => label === status.label);
-    if (item) item.count++;
-    else statusBreakdown.push({ ...status, count: 1 });
-  }
-  const available = categoryEmployees.filter((employee) => schedule.employeeSummaries[employee.id]?.status === 'available').length;
-  const busy = categoryEmployees.filter((employee) => {
-    const status = schedule.employeeSummaries[employee.id]?.status;
-    return status === 'busy' || status === 'overloaded';
-  }).length;
+  const upcoming = completionQueue.find((forecast) => {
+    const lane = getWorkflowLane(forecast.project, forecast);
+    return (lane === 'working' || lane === 'queued') && forecast.currentStageEndDate && forecast.currentStageEndDate >= todayIso;
+  });
   const dailyHours = state.settings.defaultDailyWorkingHours;
-  const advanceProject = (projectId: string) =>
-    nextStage === 'maintenance' ? openMaintenanceModal(projectId) : transitionProjectStage(projectId, nextStage);
-
-  const renderAdvance = (projectId: string) => (
-    <button type="button" onClick={() => advanceProject(projectId)} className={`${ACTION} action-primary w-fit text-left`}>
+  const renderAdvance = (projectId: string, current: OperationalStage = stage) => {
+    const nextStage = STAGE_ORDER[STAGE_ORDER.indexOf(current) + 1];
+    return <button type="button" onClick={() => nextStage === 'maintenance' ? openMaintenanceModal(projectId) : transitionProjectStage(projectId, nextStage)} className={`${ACTION} action-primary w-fit text-left`}>
       {nextStage === 'maintenance' ? <Wrench aria-hidden="true" className="size-3.5 shrink-0" /> : <ArrowRight aria-hidden="true" className="size-3.5 shrink-0" />}
       {nextStage === 'maintenance' ? 'Start Maintenance' : `Move to ${STAGE_META[nextStage].label}`}
-    </button>
-  );
+    </button>;
+  };
 
   return (
-    <div className="mx-auto max-w-[1440px] space-y-5">
-      <div className="grid gap-4 lg:grid-cols-[1.1fr_1fr]">
-        <Spotlight
-          icon={CalendarClock}
-          label="Next stage completion"
-          title={upcoming?.project.name ?? 'No upcoming finish date'}
-          details={upcoming ? <>
-            <StageBadge stage={stage} />
-            <span>{upcoming.assignedEmployees.map((employee) => employee.name).join(', ') || upcoming.project.clientName}</span>
-          </> : 'Upcoming forecasts appear here when work is scheduled.'}
-          date={upcoming ? {
-            label: 'Forecast finish',
-            value: upcoming.currentStageEndDate === todayIso ? 'Today' : formatLongDate(upcoming.currentStageEndDate),
-            caption: upcoming.currentStageEndDate === todayIso ? formatLongDate(todayIso) : undefined,
-          } : undefined}
-          onOpen={upcoming ? () => openProjectDrawer(upcoming.project.id) : undefined}
-        />
-        <Breakdown
-          title={`${stageMeta.label} workload`}
-          total={`${stageProjects.length} ${stageProjects.length === 1 ? 'project' : 'projects'}`}
-          items={statusBreakdown}
-          footer={<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-600 dark:text-slate-300">
-            <Users aria-hidden="true" className="size-4 text-brand-link dark:text-brand-light-blue" />
-            <span><strong className="text-emerald-700 dark:text-emerald-300">{available}</strong> available</span>
-            <span><strong>{busy}</strong> busy</span>
-            {categoryEmployees.length > available + busy && <span><strong>{categoryEmployees.length - available - busy}</strong> away</span>}
-          </div>}
-        />
-      </div>
-
-      <div className={`${PANEL} flex flex-wrap items-center justify-between gap-2 p-2.5`}>
-        <div role="group" aria-label="Stage view" className="flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-950">
-          <button type="button" aria-pressed={viewMode === 'employees'} onClick={() => setViewMode('employees')} className={`${ACTION} ${viewMode === 'employees' ? 'bg-white text-brand-link shadow-xs dark:bg-blue-950 dark:text-brand-light-blue' : 'text-slate-600 hover:text-brand-link dark:text-slate-300'}`}>
-            <Users aria-hidden="true" className="size-4" /> Team and queues
-          </button>
-          <button type="button" aria-pressed={viewMode === 'completion_queue'} onClick={() => setViewMode('completion_queue')} className={`${ACTION} ${viewMode === 'completion_queue' ? 'bg-white text-brand-link shadow-xs dark:bg-blue-950 dark:text-brand-light-blue' : 'text-slate-600 hover:text-brand-link dark:text-slate-300'}`}>
-            <ListOrdered aria-hidden="true" className="size-4" /> Completion queue
-          </button>
+    <section aria-labelledby="stage-work-title" className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <h2 id="stage-work-title" className="font-display text-lg font-bold tracking-tight">Stage work</h2>
+          <StatusBadge tone="slate">{stageProjects.length} {stageProjects.length === 1 ? 'project' : 'projects'}</StatusBadge>
         </div>
-        <button type="button" onClick={() => openCreateModal(stage)} className={SECONDARY}><Plus aria-hidden="true" className="size-4" /> Add {stageMeta.shortLabel} project</button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div role="group" aria-label="Stage view" className="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-900">
+            {([
+              { id: 'projects', label: 'Board', icon: Columns3 },
+              { id: 'employees', label: 'Team and queues', icon: Users },
+              { id: 'completion_queue', label: 'Completion queue', icon: ListOrdered },
+            ] as const).map(({ id, label, icon: Icon }) => (
+              <button key={id} type="button" aria-pressed={viewMode === id} onClick={() => setViewMode(id)}
+                className={`${ACTION} ${viewMode === id ? 'bg-white text-brand-link shadow-xs dark:bg-blue-950 dark:text-brand-light-blue' : 'text-slate-600 hover:text-brand-link dark:text-slate-300'}`}>
+                <Icon aria-hidden="true" className="size-4" />{label}
+              </button>
+            ))}
+          </div>
+          <button type="button" onClick={() => openCreateModal(stage)} className={SECONDARY}><Plus aria-hidden="true" className="size-4" /> Add {stageMeta.shortLabel} project</button>
+        </div>
       </div>
 
-      {viewMode === 'completion_queue' ? (
+      {viewMode === 'projects' ? <WorkflowBoard projects={stageProjects} /> : viewMode === 'completion_queue' ? (
         <section aria-labelledby="stage-completion-heading" className={PANEL}>
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3.5 dark:border-slate-800">
             <h2 id="stage-completion-heading" className="flex items-center gap-2 font-display text-base font-bold"><CalendarClock aria-hidden="true" className="size-[18px] text-brand-link dark:text-brand-light-blue" /> Completion queue</h2>
@@ -296,15 +256,13 @@ export default function StageModuleView({ stage }: StageModuleViewProps) {
             <div className="space-y-3">
               {categoryEmployees.map((employee) => {
                 const summary = schedule.employeeSummaries[employee.id];
-                const availability = summary?.status ?? 'available';
-                const availabilityTone: Tone = availability === 'available' ? 'green' : availability === 'overloaded' ? 'red' : availability === 'on_leave' ? 'orange' : 'blue';
                 const allItems = summary?.allAssignments ?? [];
                 const next = summary?.queuedAssignments.find((entry) => entry.project.overallStatus !== 'paused');
                 const running = (summary?.activeAssignments ?? []).filter((entry) => entry.project.overallStatus !== 'paused');
                 const queuedHours = (summary?.queuedAssignments ?? []).reduce((hours, entry) =>
                   hours + (entry.project.overallStatus === 'paused' ? 0 : entry.remainingHours), 0);
                 const runningHours = running.reduce((hours, entry) => hours + entry.remainingHours, 0);
-                const expanded = expandedEmpIds[employee.id] !== false;
+                const expanded = expandedEmpIds[employee.id] === true;
                 const pausedHours = allItems.filter((entry) => entry.status === 'paused').reduce((sum, entry) => sum + entry.remainingHours, 0);
                 return (
                   <article key={employee.id} aria-label={`${employee.name}'s queue`} className={PANEL}>
@@ -314,7 +272,6 @@ export default function StageModuleView({ stage }: StageModuleViewProps) {
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <button type="button" onClick={() => openEmployeeDrawer(employee.id)} className={`${PROJECT_LINK} font-display text-base`}>{employee.name}</button>
-                            <StatusBadge tone={availabilityTone}>{AVAILABILITY_META[availability].label}</StatusBadge>
                           </div>
                           {running.length > 0 && <p className="mt-0.5 wrap-anywhere text-xs text-slate-500 dark:text-slate-400">Current · {running.map((entry) => entry.project.name).join(', ')}{summary?.currentProjectCompletionDate ? ` · Finishes ${formatShortDate(summary.currentProjectCompletionDate)}` : ''}</p>}
                           {next && <p className="mt-0.5 wrap-anywhere text-xs text-slate-600 dark:text-slate-300"><strong>Next</strong> · {next.project.name} · {formatShortDate(next.computedStartDate)}</p>}
@@ -338,9 +295,9 @@ export default function StageModuleView({ stage }: StageModuleViewProps) {
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center justify-between gap-2 lg:justify-end">
-                        <div className="rounded-lg bg-blue-50 px-3 py-1.5 dark:bg-blue-950">
-                          <p className="text-[11px] font-medium text-brand-link dark:text-brand-light-blue">{summary?.busyUntilDate ? 'Busy until' : 'Availability'}</p>
-                          <p className="font-display text-sm font-bold">{summary?.busyUntilDate ? formatShortDate(summary.busyUntilDate) : availability === 'available' ? 'Free now' : AVAILABILITY_META[availability].label}</p>
+                        <div className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs dark:bg-slate-800">
+                          <WorkflowAvailability summary={summary} today={todayIso} />
+                          {summary?.busyUntilDate && <p className="mt-1 text-slate-500 dark:text-slate-400">Queue through <time dateTime={summary.busyUntilDate} className="font-semibold">{formatShortDate(summary.busyUntilDate)}</time></p>}
                         </div>
                         {allItems.length > 0 && (
                           <button type="button" onClick={() => setExpandedEmpIds((previous) => ({ ...previous, [employee.id]: !expanded }))} aria-label={`Toggle queue for ${employee.name}`} aria-expanded={expanded} className={SECONDARY}>
@@ -366,6 +323,7 @@ export default function StageModuleView({ stage }: StageModuleViewProps) {
                                     <button type="button" onClick={() => openProjectDrawer(entry.projectId)} className={`${PROJECT_LINK} text-sm`}><span className="wrap-anywhere">{entry.project.name}</span><ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0 text-slate-400" /></button>
                                     <div className="mt-1 flex flex-wrap gap-1">
                                       <StatusBadge tone={paused ? 'slate' : ASSIGNMENT_TONE[entry.status]}>{paused ? 'Paused' : ASSIGNMENT_STATUS_LABEL[entry.status]}</StatusBadge>
+                                      {entry.stage !== stage && <StageBadge stage={entry.stage} />}
                                       {isNext && <StatusBadge tone="blue">Next assignment</StatusBadge>}
                                       {entry.isOverdue && <StatusBadge tone="red">Overdue</StatusBadge>}
                                     </div>
@@ -380,7 +338,7 @@ export default function StageModuleView({ stage }: StageModuleViewProps) {
                                 </div>
                                 <div className="col-span-2 flex flex-wrap items-center gap-1.5 sm:col-span-1 lg:justify-end">
                                   <PrioritySelect name={entry.project.name} priority={entry.project.priority} onChange={(priority) => changeProjectPriority(entry.projectId, priority)} />
-                                  {renderAdvance(entry.projectId)}
+                                  {renderAdvance(entry.projectId, entry.stage)}
                                   <button type="button" aria-label={`Queue actions for ${entry.project.name}`} aria-expanded={managed} onClick={() => setManagedAssignmentId(managed ? null : entry.id)} className={SECONDARY}><SlidersHorizontal aria-hidden="true" className="size-3.5" /> Manage</button>
                                 </div>
                               </div>
@@ -396,7 +354,7 @@ export default function StageModuleView({ stage }: StageModuleViewProps) {
                                     {entry.status === 'paused' ? 'Resume' : 'Pause'}
                                   </button>
                                   <button type="button" onClick={() => openAssignModal({ projectId: entry.projectId, stage: entry.stage, existingAssignmentId: entry.id })} className={SECONDARY}><ArrowLeftRight aria-hidden="true" className="size-3.5" /> Reassign</button>
-                                  {stage === 'qa' && <button type="button" onClick={() => transitionProjectStage(entry.projectId, 'development', { notes: 'Returned from QA for fixes' })} className={`${SECONDARY} text-amber-700 dark:text-amber-300`}><RotateCcw aria-hidden="true" className="size-3.5" /> Return for fixes</button>}
+                                  {entry.stage === 'qa' && <button type="button" onClick={() => transitionProjectStage(entry.projectId, 'development', { notes: 'Returned from QA for fixes' })} className={`${SECONDARY} text-amber-700 dark:text-amber-300`}><RotateCcw aria-hidden="true" className="size-3.5" /> Return for fixes</button>}
                                   <button type="button" onClick={() => removeAssignment(entry.id)} className={`${SECONDARY} text-red-600 dark:text-red-400`}><Trash2 aria-hidden="true" className="size-3.5" /> Remove assignment</button>
                                 </div>
                               )}
@@ -412,6 +370,6 @@ export default function StageModuleView({ stage }: StageModuleViewProps) {
           </section>
         </>
       )}
-    </div>
+    </section>
   );
 }

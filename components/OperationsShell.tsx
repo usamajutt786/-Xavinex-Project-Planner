@@ -72,19 +72,16 @@ function MainWorkspace({ name }: { name: string }) {
           ) : (
             <>
               {WORKFLOW_STEPS.some((step) => step.id === activeNav) && (
-                <div className="mx-auto mb-5 max-w-[1440px]">
-                  <ProjectWorkflow showCounts />
-                </div>
+                <ProjectWorkflow>
+                  {activeNav === 'all_projects' && <AllProjectsView />}
+                  {(activeNav === 'designing' || activeNav === 'development' || activeNav === 'qa') && (
+                    <StageModuleView key={activeNav} stage={activeNav} />
+                  )}
+                  {activeNav === 'maintenance' && <MaintenanceCenter />}
+                </ProjectWorkflow>
               )}
               {activeNav === 'dashboard' && <ExecutiveOverview />}
-              {activeNav === 'all_projects' && <AllProjectsView />}
               {activeNav === 'project_checklists' && <ProjectChecklistsView />}
-              {activeNav === 'designing' && <StageModuleView stage="designing" />}
-              {activeNav === 'development' && (
-                <StageModuleView stage="development" />
-              )}
-              {activeNav === 'qa' && <StageModuleView stage="qa" />}
-              {activeNav === 'maintenance' && <MaintenanceCenter />}
               {activeNav === 'overall_queue' && <OverallQueueView />}
               {activeNav === 'completed' && <CompletedProjectsView />}
               {activeNav === 'team' && <TeamResourcesView />}

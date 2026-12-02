@@ -131,6 +131,31 @@ try {
   await patch(payroll(salaryPayment), 200, replay);
   await patch(payroll({ ...salaryPayment, id: id() }), 422);
 
+  await patch(payroll({ type: 'periodStatus', month, status: 'Ready for Payment' }));
+  await patch(payroll({ type: 'periodStatus', month, status: 'Finalized' }));
+  const beforeSync = current.payroll.periods[month];
+  const paymentsBeforeSync = current.payroll.payments;
+  const newHire = { ...employee, id: id(), name: 'Temporary new hire' };
+  await patch(operations({ employees: changes([newHire]) }, {
+    ...compensation, employeeId: newHire.id, value: { ...compensation.value, monthlySalary: 950000 },
+  }));
+  await patch(payroll({ type: 'addEligible', month }));
+  const added = current.payroll.periods[month].rows[1];
+  assert.deepEqual(current.payroll.periods[month], { ...beforeSync, rows: [...beforeSync.rows, added] });
+  assert.deepEqual(current.payroll.payments, paymentsBeforeSync);
+  assert.equal(added.employeeId, newHire.id);
+  assert.equal(added.basic, 950000);
+  assert.equal(added.expected, 160);
+  assert.equal(added.confirmedAt, null);
+  const syncRevision = current.revision;
+  await patch(payroll({ type: 'addEligible', month }));
+  assert.equal(current.revision, syncRevision);
+  assert.deepEqual((await collection('payrollPeriods').findOne({ ownerId: user._id, id: month })).rows, [...beforeSync.rows, added]);
+  await patch(payroll({ type: 'review', month, original: added, actualHours: 160, extras: {
+    bonus: 0, subscription: 0, incentive: 0, previous: 0, deduction: 0,
+  } }));
+  assert.equal(current.payroll.periods[month].rows[1].confirmedAt, today);
+
   const payable = { id: id(), employeeId: outsourced.id, projectId: project.id, amount: 300000, notes: 'Temporary invoice' };
   await patch(payroll({ type: 'createPayable', payment: payable }));
   const canceled = { ...payable, id: id() };

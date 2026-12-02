@@ -204,7 +204,26 @@ test('reports weekly staffed, scheduled, and open hours separately from paused a
   assert.deepEqual(outlook.weeks[0].departments.developers, outlook.weeks[0].hours);
   assert.equal(outlook.weeks[0].departments.qa.staffed, 0);
   assert.deepEqual(outlook.totals, { staffed: 48, projects: 4, maintenance: 2, open: 42 });
-  assert.deepEqual(outlook.unscheduled.development, { unstaffed: 12, paused: 16 });
+  assert.deepEqual(outlook.workRemaining.development, { assigned: 4, unstaffed: 12, paused: 16 });
+  assert.equal(outlook.people[0].status, 'available');
+  assert.deepEqual(outlook.people[0].nextOpen, { date: today, hours: 2 });
+  assert.equal(outlook.people[0].assignedHours, 4);
+  assert.deepEqual(outlook.people[0].weeks[0], outlook.weeks[0].hours);
+});
+
+test('identifies fully booked staff, forecast deadline misses, and the first remaining opening', () => {
+  const state = developerQueue(10);
+  state.projects[0].targetDeliveryDate = today;
+  state.employees.push({ ...employee, id: 'on-leave', leaveDates: [today] });
+  const { people } = buildCapacityOutlook(computeFullSchedule(state, today), state.settings, today, 2);
+  const busy = people.find((person) => person.employee.id === employee.id);
+  assert.equal(busy?.status, 'busy');
+  assert.equal(busy?.deadlineRisk, 1);
+  assert.deepEqual(busy?.nextOpen, { date: '2026-11-26', hours: 6 });
+  const onLeave = people.find((person) => person.employee.id === 'on-leave');
+  assert.equal(onLeave?.status, 'off');
+  assert.equal(onLeave?.deadlineRisk, 0);
+  assert.deepEqual(onLeave?.nextOpen, { date: '2026-11-26', hours: 8 });
 });
 
 test('all projects start with the three checklists and progress excludes Not Applicable items', () => {

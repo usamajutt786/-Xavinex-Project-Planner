@@ -340,6 +340,49 @@ test('adding to a legacy ready period does not confirm newly added salaries', ()
   assert.equal(isSalaryConfirmed(saved.periods[month], saved.periods[month].rows[1]), false);
 });
 
+test('syncs missing in-house employees into a paid, finalized month without reopening existing salaries', () => {
+  const { operations, data, row } = fixture();
+  operations.employees.push(staff('existing'));
+  let payroll = addEligibleEmployees(data, operations, month);
+  payroll = fillPeriod(payroll, month);
+  payroll = changePeriodStatus(payroll, month, 'Ready for Payment', today);
+  payroll = changePeriodStatus(payroll, month, 'Finalized', today);
+  payroll = payConfirmedSalary(payroll, month, row.id, decimal(88000), 'Cash', 'paid-before-sync', today, operations);
+  payroll = createPeriod(payroll, operations, '2026-12', 152);
+  const before = payroll.periods[month];
+
+  operations.employees.push(staff('new'), staff('contractor', { employmentType: 'outsourced' }),
+    staff('inactive', { active: false }), staff('later', { availabilityDate: '2026-12-01' }));
+  payroll.compensation.new = { ...defaultCompensation(), monthlySalary: decimal(48000) };
+  payroll.compensation.alpha = { ...payroll.compensation.alpha, monthlySalary: decimal(100000) };
+
+  const synced = addEligibleEmployees(payroll, operations, month);
+  const period = synced.periods[month];
+  assert.deepEqual(period.rows.map(({ employeeId }) => employeeId), ['alpha', 'existing', 'new']);
+  assert.deepEqual({ ...period, rows: period.rows.slice(0, 2) }, before);
+  assert.strictEqual(synced.periods['2026-12'], payroll.periods['2026-12']);
+  assert.strictEqual(synced.payments, payroll.payments);
+  assert.equal(salaryBalance(synced, period, period.rows[0]).status, 'Paid');
+  assert.strictEqual(addEligibleEmployees(synced, operations, month), synced);
+
+  const added = period.rows[2];
+  assert.equal(added.basic, decimal(48000));
+  assert.equal(added.expected, 176);
+  assert.equal(isSalaryConfirmed(period, added), false);
+  assert.equal(salaryBalance(synced, period, added).transferred, 0);
+  assert.throws(() => payConfirmedSalary(synced, month, added.id, decimal(48000), 'Cash', 'early', today, operations), /Confirm/);
+
+  const adjustment = { actualHours: 176, extras: { ...noSalaryExtras, bonus: decimal(500) } };
+  assert.throws(() => reviewSalary(synced, month, period.rows[1], adjustment, today), /closed/);
+  const confirmed = reviewSalary(synced, month, added, adjustment, today);
+  const reviewed = confirmed.periods[month].rows[2];
+  assert.equal(isSalaryConfirmed(confirmed.periods[month], reviewed), true);
+  assert.throws(() => reviewSalary(confirmed, month, reviewed, adjustment, today), /closed/);
+  const settled = payConfirmedSalary(confirmed, month, added.id, decimal(48500), 'Cash', 'paid-after-sync', today, operations);
+  assert.equal(settled.periods[month].status, 'Finalized');
+  assert.deepEqual(settled.payments.map(({ id }) => id), ['paid-before-sync', 'paid-after-sync']);
+});
+
 test('month-wide hours recalculate confirmed salaries and lock when the first payment is recorded', () => {
   const { data, operations, row } = fixture();
   operations.employees.push(staff('other'));
